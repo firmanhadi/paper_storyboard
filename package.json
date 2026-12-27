@@ -1,7 +1,7 @@
 {
   "name": "paper-storyboard",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.3.1",
   "scripts": {
     "start": "node server.js --open",
     "test": "node --test server.test.js app.test.js prototype/flow.test.js",

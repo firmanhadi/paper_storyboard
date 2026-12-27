@@ -8,8 +8,8 @@ Each card is one paragraph. Each slip is a piece of evidence (source, result, id
 
 Grab the latest installer from [Releases](https://github.com/firmanhadi/paper_storyboard/releases):
 
-- **Apple Silicon (M1/M2/M3/M4):** `Paper-Storyboard-0.3.0-arm64.dmg`
-- **Intel Mac:** `Paper-Storyboard-0.3.0-x64.dmg`
+- **Apple Silicon (M1/M2/M3/M4):** `Paper-Storyboard-0.3.1-arm64.dmg`
+- **Intel Mac:** `Paper-Storyboard-0.3.1-x64.dmg`
 
 ### First-time opening on macOS
 Because this release is not yet Apple-notarized, macOS Gatekeeper may block it on first launch:

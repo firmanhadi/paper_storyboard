@@ -1,0 +1,60 @@
+# Paper Storyboard
+
+A local-first macOS app for **constructing the draft of a scientific paper** the way you once did with print-outs and scissors: **Cut, Arrange, Join, Read**.
+
+Each card is one paragraph. Each slip is a piece of evidence (source, result, idea, or analysis). The board makes the transitions (*bridges*) between sentences and paragraphs visible so you can repair them before moving your draft into **Quarto** for reproducible code, figures, and final publication rendering.
+
+## Download (macOS)
+
+Grab the latest installer from [Releases](https://github.com/firmanhadi/paper_storyboard/releases):
+
+- **Apple Silicon (M1/M2/M3/M4):** `Paper-Storyboard-0.3.0-arm64.dmg`
+- **Intel Mac:** `Paper-Storyboard-0.3.0-x64.dmg`
+
+### First-time opening on macOS
+Because this release is not yet Apple-notarized, macOS Gatekeeper may block it on first launch:
+1. Drag **Paper Storyboard** into **Applications**.
+2. Try opening it once, then go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway**.
+
+## Key Features
+
+- **Cut & Capture:** Paste text or screenshots anywhere to create slips; snip long excerpts sentence by sentence, strike out what you don't need, and keep the rest with references and page numbers.
+- **Zotero Integration:** Read directly from your local Zotero desktop app (My Library, collections, group libraries, and PDF highlights with separate personal notes).
+- **Arrange & Import:** Drag slips onto paragraph cards, reorder sections, switch to **Compact cards**, or **Import draft as cards** to reverse-outline an existing manuscript.
+- **Desk (Write with Both Edges in Sight):** Edit one paragraph framed between the last sentence of the paragraph before and the first sentence of the one after.
+- **Language & Cohesion Checks (English & Bahasa Indonesia):**
+  - "Known, then new" sentence and paragraph bridge checks (`Holds`, `Check`, `Hard cut`), plus per-paper **Word groups (synonyms)**.
+  - Flags unbacked numbers, missing citations, verbatim 7+ word overlap, long sentences, repeated openers, standalone *"This"* / *"Ini"*, and common academic English and Indonesian (EYD V / KBBI) grammar slips.
+  - Quarto-aware checks for `[@citekey]` and `@fig-` / `@tbl-` / `@eq-` cross-references.
+- **Handoff to Quarto:** Export **Quarto draft (`.qmd`)** (YAML frontmatter, `lang: id` when in Indonesian, `[@citekey]` citations, and figure-chunk placeholders) alongside **BibTeX (`.bib`)** and plain Markdown.
+- **Safe Local Storage:** Papers save automatically in `~/PaperStoryboard` with daily backups and restore/duplicate/delete controls in **My papers…**.
+
+## Privacy & AI Options
+
+Unpublished data stays on your computer by default. Every new paper starts local:
+
+| Mode | Where text goes | Requirement |
+|---|---|---|
+| **On this computer (default)** | Nowhere | [Ollama](https://ollama.com/) with a local model (cloud Ollama models are skipped) |
+| **Copy & paste (Claude subscription, claude.ai, …)** | Only what you paste yourself | Claude Desktop app, `claude.ai`, or any chat subscription — paste replies back for inline word diffs and number/citation drift checks |
+| **Claude API / ChatGPT API / Qwen API / DeepSeek Flash** | Selected provider only | Your own API key (stored in macOS Keychain, never saved in files) |
+
+AI always proposes and never auto-edits your paragraph; grammar and bridge suggestions include an inline word-level diff and number/citation drift warnings.
+
+## Development & Building from Source
+
+Requires Node.js (20+).
+
+```bash
+npm install
+npm test          # Run unit and integration tests
+npm start         # Run local server and open in browser
+npm run app       # Build arm64 and x64 .dmg installers into ~/Downloads
+```
+
+See [PLAN.md](PLAN.md) for architecture notes, security model, and design principles.
+
+## License
+
+- Code: [MIT](LICENSE)
+- Bundled fonts: Nunito and Source Serif 4 under the SIL Open Font License (`app-files/licenses/`).

@@ -61,7 +61,7 @@ const Flow = (() => {
 
   const CONNECT = /^(however|therefore|thus|hence|moreover|furthermore|in addition|additionally|meanwhile|nevertheless|nonetheless|consequently|as a result|in contrast|by contrast|on the other hand|for example|for instance|similarly|likewise|finally|then|next|instead|also|still|yet|but|so|because of this|for this reason|even so|in turn|overall|together|taken together|more broadly)\b[,\s]*/i;
   const POINT = /^(this|these|that|those|such|both|it|they|its|their|the former|the latter|here)\b\s*([\p{L}'-]*)/iu;
-  const VERB = /^(is|are|was|were|be|has|have|had|do|does|did|can|could|may|might|must|will|would|should|shows?|showed|suggests?|suggested|indicates?|indicated|means?|meant|implies|imply|makes?|made|leads?|led|confirms?|demonstrates?|allows?|explains?|causes?|helps?|gives?|agrees?|supports?|proves?|happens?|occurs?|also|not|therefore|clearly)$/i;
+  const VERB = /^(is|are|was|were|be|has|have|had|do|does|did|can|could|may|might|must|will|would|should|shows?|showed|suggests?|suggested|indicates?|indicated|means?|meant|implies|imply|implied|makes?|made|leads?|led|confirms?|confirmed|demonstrates?|demonstrated|allows?|allowed|explains?|explained|causes?|caused|helps?|helped|gives?|gave|agrees?|agreed|supports?|supported|proves?|proved|happens?|happened|occurs?|occurred|creates?|created|leaves?|left|highlights?|highlighted|reveals?|revealed|produces?|produced|requires?|required|prevents?|prevented|reduces?|reduced|increases?|increased|remains?|remained|becomes?|became|raises?|raised|poses?|posed|drives?|drove|limits?|limited|reflects?|reflected|challenges?|challenged|contradicts?|contradicted|complicates?|complicated|underscores?|underscored|illustrates?|illustrated|motivates?|motivated|warrants?|warranted|yields?|yielded|triggers?|triggered|accelerates?|accelerated|alters?|altered|affects?|affected|depends?|depended|differs?|differed|varies?|varied|compares?|compared|follows?|followed|stems?|stemmed|arises?|arose|tends?|tended|appears?|appeared|seems?|seemed|fails?|failed|lacks?|lacked|needs?|needed|enables?|enabled|ensures?|ensured|provides?|provided|offers?|offered|presents?|presented|represents?|represented|also|not|therefore|clearly|often|usually|rarely|never|still|only|further)$/i;
 
   const uniq = a => [...new Set(a)];
   const carried = (a, b, synonyms = []) => {
@@ -119,10 +119,13 @@ const Flow = (() => {
     return r;
   };
 
-  // Numbers that carry meaning: citations, years, figure numbers and names like Sentinel-1 are left out.
+  // Numbers that carry meaning: citations, years, figure numbers, Quarto cross-refs/citekeys and names like Sentinel-1 are left out.
   const numbers = t => {
     const s = String(t).replace(/−/g, '-')
       .replace(/\([^()]*\b(19|20)\d\d[a-z]?\b[^()]*\)/g, m => /\p{Lu}/u.test(m) ? ' ' : m)
+      .replace(/\[@[^\]]+\]/g, ' ')
+      .replace(/@(?:fig|tbl|eq|sec|lst)-[\w-]+/gi, ' ')
+      .replace(/@[a-zA-Z][\w:-]*\d[\w:-]*/g, ' ')
       .replace(/\b(fig(ure)?s?|tables?|eqs?|equations?|sections?|step|chapter)\.?\s*\d+/gi, ' ');
     return uniq((s.match(/(?<![\p{L}\p{N}.-])-?\d+(?:[.,\u202f\u00a0 ]\d{3}(?!\d))*(?:\.\d+)?/gu) || [])
       .map(n => n.replace(/[,\s\u202f\u00a0]/g, '')).filter(n => !/^(19|20)\d\d$/.test(n)));
@@ -150,11 +153,13 @@ const Flow = (() => {
     const m = s.match(/(?:(?:de|del|della|der|di|du|la|le|van|von|al|el|bin|binti)\s+)*\p{Lu}[\p{L}'’-]+/u) || s.match(/\p{L}[\p{L}'’-]+/u);
     return m ? m[0] : '';
   };
-  // Checks whether a citation (e.g. "Park 2020" or "Okoro and Lind 2020") appears in draft without false-matching common words like "park".
+  // Checks whether a citation (e.g. "Park 2020", "Okoro and Lind 2020", or Quarto "@park2020...") appears in draft without false-matching common words like "park".
   const cited = (draft, cite) => {
     const who = surname(cite), text = String(draft || '');
     if (!who) return false;
     const yr = (String(cite).match(/\b(1[5-9]|20)\d\d\b/) || [''])[0], name = escRe(who);
+    const keyStem = escRe(who.replace(/[^\p{L}\p{N}]/gu, ''));
+    if (keyStem && new RegExp(`@${keyStem}[\\w-]*${yr}`, 'iu').test(text)) return true;
     if (yr) return new RegExp(`(?<![\\p{L}])${name}(?![\\p{L}])[^\\n;]{0,45}\\b${yr}[a-z]?\\b`, 'u').test(text)
       || new RegExp(`\\([^()\\n]*?(?<![\\p{L}])${name}(?![\\p{L}])[^()\\n]{0,45}\\b${yr}[a-z]?\\b[^()\\n]*?\\)`, 'iu').test(text);
     return new RegExp(`(?<![\\p{L}])${name}(?![\\p{L}])`, 'u').test(text);
@@ -183,9 +188,11 @@ const Flow = (() => {
   const checks = (draft, slips, needs = []) => {
     const out = [], S = sentences(draft);
     if (!S.length) return out;
-    const evidence = numbers(slips.map(s => s.text).join(' \n '));
-    const loose = numbers(draft).filter(n => !evidence.includes(n));
-    if (loose.length) out.push({ type: 'Number', note: `${loose.join(', ')} ${loose.length > 1 ? 'are' : 'is'} in the text but on no slip in this card.` });
+    if (slips.length) {
+      const evidence = numbers(slips.map(s => s.text).join(' \n '));
+      const loose = numbers(draft).filter(n => !evidence.includes(n));
+      if (loose.length) out.push({ type: 'Number', note: `${loose.join(', ')} ${loose.length > 1 ? 'are' : 'is'} in the text but on no slip in this card.` });
+    }
     for (const s of slips.filter(s => s.kind === 'source')) {
       const who = surname(s.cite), o = overlap(draft, s.text);
       if (who && !cited(draft, s.cite)) out.push({ type: 'Citation', note: `${s.cite} is on this card but is not cited.` });
@@ -202,7 +209,10 @@ const Flow = (() => {
 
   // What a rewrite added or lost, so that it can be checked before it is used.
   const drift = (before, after) => {
-    const a = numbers(before), b = numbers(after), cites = t => uniq((String(t).match(/\p{Lu}[\p{L}'’-]+(?: and \p{Lu}[\p{L}'’-]+| et al\.?)?,? \(?(?:19|20)\d\d[a-z]?/gu) || []).map(c => c.replace(/[,(]/g, '')));
+    const a = numbers(before), b = numbers(after), cites = t => uniq([
+      ...(String(t).match(/\p{Lu}[\p{L}'’-]+(?: and \p{Lu}[\p{L}'’-]+| et al\.?)?,? \(?(?:19|20)\d\d[a-z]?/gu) || []).map(c => c.replace(/[,(]/g, '')),
+      ...(String(t).match(/@(?!fig-|tbl-|eq-|sec-|lst-)[a-zA-Z][\w:-]*\d[\w:-]*/gi) || [])
+    ]);
     const c = cites(before), d = cites(after), out = [];
     const say = (x, t) => x.length && out.push(`${t}: ${x.join(', ')}`);
     say(b.filter(n => !a.includes(n)), 'New number'); say(a.filter(n => !b.includes(n)), 'Lost number');
@@ -232,11 +242,21 @@ const Flow = (() => {
 
   // Turns an existing Markdown or plain-text draft into sections and paragraph cards.
   const STD_SEC = /^(abstract|introduction|background|literature review|materials? and methods?|data and methods?|methods?|methodology|results?|results? and discussion|discussion|limitations?|conclusions?|acknowledg(?:e)?ments?)$/i;
+  const guessMove = sec => {
+    const s = String(sec || '').toLowerCase();
+    if (/\b(data|method|material)/.test(s)) return 'method';
+    if (/\bresult/.test(s)) return 'result';
+    if (/\blimit/.test(s)) return 'limit';
+    if (/\bdiscussion/.test(s)) return 'meaning';
+    if (/\bconclusion/.test(s)) return 'end';
+    return '';
+  };
   const parseDraft = text => {
     const blocks = String(text || '').replace(/\r\n?/g, '\n').trim().split(/\n\s*\n+/).map(b => b.trim()).filter(Boolean);
     let title = '';
     const sections = [];
     const cur = name => { if (!sections.length || name) sections.push({ name: name || 'Draft', cards: [] }); return sections.at(-1); };
+    const addCard = (sec, draft) => sec.cards.push({ draft, move: guessMove(sec.name) });
     for (const raw of blocks) {
       const lines = raw.split('\n').map(l => l.trim()).filter(Boolean);
       if (lines.length === 1) {
@@ -250,11 +270,11 @@ const Flow = (() => {
       const firstH = lines[0].match(/^#{1,6}\s+(.+)$/);
       if (lines.length > 1 && (firstH || STD_SEC.test(lines[0]))) {
         const rest = lines.slice(1).join(' ').replace(/\s+/g, ' ').trim();
-        if (firstH && lines[0].startsWith('# ') && !title && !sections.length) { title = firstH[1].trim(); cur().cards.push({ draft: rest }); }
-        else { cur((firstH ? firstH[1] : lines[0]).trim()).cards.push({ draft: rest }); }
+        if (firstH && lines[0].startsWith('# ') && !title && !sections.length) { title = firstH[1].trim(); addCard(cur(), rest); }
+        else { addCard(cur((firstH ? firstH[1] : lines[0]).trim()), rest); }
         continue;
       }
-      cur().cards.push({ draft: lines.join(' ').replace(/\s+/g, ' ').trim() });
+      addCard(cur(), lines.join(' ').replace(/\s+/g, ' ').trim());
     }
     return { title, sections: sections.filter(s => s.cards.length) };
   };

@@ -15,6 +15,7 @@ test('join states', () => {
   eq(F.join('The land sinks quickly.', 'Sinking rates are measured by radar.').state, 'holds');
   eq(F.join('The land sinks quickly.', 'This rate worries engineers.').state, 'holds');
   eq(F.join('The land sinks quickly.', 'This is a problem.').state, 'check');
+  eq(F.join('The land sinks quickly.', 'This creates a blind spot for engineers.').state, 'check');
   eq(F.join('The land sinks quickly.', 'However, budgets were small.').state, 'check');
   eq(F.join('The land sinks quickly.', 'Budgets were small.').state, 'cut');
   eq(F.join('We measured the rates.', 'Engineers who maintain old city drains have for many decades been asking for better rates.').state, 'check');
@@ -40,6 +41,8 @@ test('checks', () => {
   eq(t, ['Number', 'Citation', 'Evidence', 'Grammar']);
   eq(F.checks('The port sinks 48 mm per year (Okoro and Lind 2020).', slips, ['result']), []);
   eq(F.checks('', slips, ['analysis']), []);
+  // Cards with no slips yet (e.g. freshly imported drafts) do not spam unbacked-number alerts.
+  eq(F.checks('Across 212 streets, rates reach 48 mm per year.', [], []), []);
 });
 test('drift', () => {
   eq(F.drift('It is 48 mm (Lind 2020).', 'It is 49 mm (Lind 2020).'), ['New number: 49', 'Lost number: 48']);
@@ -69,4 +72,11 @@ test('parseDraft turns markdown or plain drafts into sections and cards', () => 
   eq(p.sections.map(s => s.name), ['Introduction', 'Results']);
   eq(p.sections[0].cards.map(c => c.draft), ['First para.', 'Second para.']);
   eq(p.sections[1].cards.map(c => c.draft), ['We measured 48 mm.']);
+  eq(p.sections[1].cards[0].move, 'result');
+});
+test('Quarto citations and cross-references work cleanly with checks and drift', () => {
+  eq(F.numbers('Rates reach 48 mm in @fig-2022-rates and @tbl-3 [@okoro2020radar; @vesely2021].'), ['48']);
+  ok(F.cited('Radar covers the city [@okoro2020radar].', 'Okoro and Lind 2020'));
+  ok(F.cited('As @devries2019clay showed, clay compacts.', 'de Vries 2019'));
+  eq(F.drift('Rates agree [@okoro2020radar] in @fig-2.', 'Rates agree in @fig-2.'), ['Lost citation: @okoro2020radar']);
 });

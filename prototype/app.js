@@ -70,7 +70,7 @@ const clean = o => {
   for (const [k, v] of Object.entries(o.imgs || {})) if (/^data:image\/(png|jpeg|webp|gif|svg\+xml)[;,]/.test(v)) imgs[k] = v;
   const refs = {}; // Zotero records of the references in use, by Zotero key
   for (const [k, v] of Object.entries(o.refs || {})) if (/^[A-Z0-9]{8}$/.test(k) && v) refs[k] = tidyRef(k, v);
-  const slips = o.slips.map(s => ({ id: id(s.id), kind: has(KINDS, s.kind) ? s.kind : 'idea', text: str(s.text), mine: str(s.mine), cite: str(s.cite), page: str(s.page), img: has(imgs, s.img) ? s.img : '', ref: has(refs, s.ref) ? s.ref : '' }));
+  const slips = o.slips.map(s => ({ id: id(s.id), kind: has(KINDS, s.kind) ? s.kind : 'idea', text: str(s.text), mine: str(s.mine), note: str(s.note), cite: str(s.cite), page: str(s.page), img: has(imgs, s.img) ? s.img : '', ref: has(refs, s.ref) ? s.ref : '' }));
   const ids = new Set(slips.map(s => s.id)), take = a => list(a).filter(i => ids.has(i) && !used.has(i) && used.add(i));
   const sections = o.sections.map(s => ({ id: id(s.id), name: str(s.name, 'Section'), cards: list(s.cards).map(c => ({
     id: id(c.id), title: str(c.title), move: has(MOVES, c.move) ? c.move : '', bridge: has(RELS, c.bridge) ? c.bridge : '', draft: str(c.draft), slips: take(c.slips) })) }));
@@ -107,9 +107,21 @@ const letter = i => (i > 25 ? letter(Math.floor(i / 26) - 1) : '') + String.from
 const all = () => S.sections.flatMap((s, i) => s.cards.map((c, j) => ({ s, c, i, j, code: i + 1 + letter(j) })));
 const card = id => all().find(x => x.c.id === id);
 const holder = id => all().find(x => x.c.slips.includes(id))?.c.id || '';
-const seamAfter = (L, n) => L[n + 1] ? Flow.seam(L[n].c.draft, L[n + 1].c.draft, L[n].c.bridge, S.synonyms) : null;
+const seamAfter = (L, n) => {
+  if (!L[n + 1]) return null;
+  const cross = L[n].s !== L[n + 1].s, sm = Flow.seam(L[n].c.draft, L[n + 1].c.draft, L[n].c.bridge, S.synonyms);
+  if (cross && !L[n].c.bridge && sm.state === 'cut') return { ...sm, state: 'empty', cross: true, note: 'New section.' };
+  return cross ? { ...sm, cross: true } : sm;
+};
 const checksOf = c => Flow.checks(c.draft, c.slips.map(slip).map(s => ({ ...s, text: s.text || s.mine })), MOVES[c.move][2]);
-const name = c => c.title || MOVES[c.move][0];
+const name = c => {
+  if (c.title) return c.title;
+  if (!c.move && c.draft.trim()) {
+    const lead = c.draft.trim().split(/\s+/).slice(0, 6).join(' ');
+    return lead.length > 44 ? lead.slice(0, 41).trimEnd() + '…' : lead + (c.draft.trim().length > lead.length ? '…' : '');
+  }
+  return MOVES[c.move][0];
+};
 const note = sm => sm.note.replace(/^Hard cut\. /, '');
 
 // Only pictures still in use are saved. The rest stay in memory so that undo can bring them back.
@@ -170,12 +182,12 @@ const draw = () => {
   if (at && $('.pile')) [$('.pile').scrollTop, $('.pile').scrollLeft] = at;
 };
 const picture = s => s.img ? `<img src="${E(S.imgs[s.img])}" alt="${E(say(s) || 'Picture')}" draggable="false">` : '';
-const slipHTML = s => `<button class="slip k-${s.kind}" draggable="true" data-act="slip" data-slip="${s.id}"><span class="paper">${picture(s)}<b>${E(s.cite || KINDS[s.kind])}</b>${E(say(s))}</span></button>`;
+const slipHTML = s => `<button class="slip k-${s.kind}" draggable="true" data-act="slip" data-slip="${s.id}"><span class="paper">${picture(s)}<b>${E(s.cite || KINDS[s.kind])}</b>${E(say(s))}${s.note ? `<span class="snote">Note: ${E(s.note)}</span>` : ''}</span></button>`;
 const mini = s => `<button class="mini k-${s.kind}${s.img ? ' pic' : ''}" draggable="true" data-act="slip" data-slip="${s.id}"><span class="paper">${picture(s) || `<b>${E(s.cite || KINDS[s.kind])}</b><span>${E(say(s))}</span>`}</span></button>`;
 
 const board = () => {
   const L = all(), low = find.toLowerCase(), totalW = L.reduce((a, x) => a + words(x.c.draft), 0);
-  const tray = S.tray.map(slip).filter(s => (!kind || s.kind === kind) && (!low || `${s.text} ${s.mine} ${s.cite}`.toLowerCase().includes(low)));
+  const tray = S.tray.map(slip).filter(s => (!kind || s.kind === kind) && (!low || `${s.text} ${s.mine} ${s.note} ${s.cite}`.toLowerCase().includes(low)));
   let n = -1;
   return `${S.sample ? '<p class="note">Sample paper. The city, the numbers and every reference are invented. Start your own from File, New paper.</p>' : ''}
   <div class="board${compact ? ' compact' : ''}"><aside class="tray" data-drop="tray" aria-label="Slips not used yet"><h2>Loose slips <span>${S.tray.length}</span></h2>
@@ -206,7 +218,7 @@ const cardHTML = (L, n) => {
   <div class="txt"><h3><button data-act="desk" data-id="${c.id}">${code} ${E(name(c))}</button></h3><p class="meta">${MOVES[c.move][0]}, ${plural(words(c.draft), 'word')}</p>
   <p class="draft${c.draft.trim() ? '' : ' none'}">${E(c.draft.trim() || MOVES[c.move][1])}</p>
   ${k.length ? `<p class="flag">${k.length === 1 ? k[0].type : plural(k.length, 'thing')} to check</p>` : ''}</div>
-  ${sm ? `<button class="bridge" data-act="desk" data-id="${nx.c.id}" data-at="in"><b>Bridge to ${nx.code}:</b> ${RELS[c.bridge][0]}. <span class="st ${sm.state}">${STATE[sm.state]}.</span> ${sm.state === 'empty' ? '' : E(note(sm))}</button><span class="knob ${sm.state}" aria-hidden="true">${icon(I[sm.state])}</span>` : ''}</article>`;
+  ${sm ? `<button class="bridge" data-act="desk" data-id="${nx.c.id}" data-at="in"><b>${sm.cross ? 'Section handoff' : 'Bridge'} to ${nx.code}:</b> ${RELS[c.bridge][0]}. <span class="st ${sm.state}">${STATE[sm.state]}.</span> ${sm.state === 'empty' ? (sm.cross ? E(sm.note) : '') : E(note(sm))}</button><span class="knob ${sm.state}" aria-hidden="true">${icon(I[sm.state])}</span>` : ''}</article>`;
 };
 
 const cutView = () => `<div class="cutv"><div class="panel"><h2>Paste an article, your notes or a results paragraph</h2>
@@ -388,13 +400,14 @@ const KEEP = 'Keep every number, unit, technical term and degree of certainty ex
 const zbtn = to => local ? `<button type="button" class="btn line" data-act="zotero" data-to="${to}">Find in Zotero…</button>` : '';
 let pic = '', job = null, sref = ''; // the picture and the running request of the open slip dialog
 const slipDialog = (id, o = {}) => {
-  const s = id ? slip(id) : { kind: 'source', text: '', mine: '', cite: '', page: '', img: '', ...o }, at = id ? holder(id) : deskId, d = $('#slipd');
+  const s = id ? slip(id) : { kind: 'source', text: '', mine: '', note: '', cite: '', page: '', img: '', ...o }, at = id ? holder(id) : deskId, d = $('#slipd');
   pic = o.pic || (s.img ? S.imgs[s.img] : ''); job?.abort(); job = null; sref = s.ref || '';
   d.innerHTML = `<div class="dh"><b class="code">${id ? 'Slip' : 'New slip'}</b><button class="ico" data-act="close" aria-label="Close">${icon(I.x)}</button></div><form class="form" id="sform">
     <div id="spic"></div>
     <label><span>Original words</span><textarea id="stext" placeholder="Paste a paragraph or a screenshot here, or write a note">${E(s.text)}</textarea></label>
     <div><label><span>In my words</span><textarea id="smine" placeholder="Optional. If filled in, the card shows this and drafts are made from it.">${E(s.mine)}</textarea></label>
     <div class="ask"><button type="button" class="btn line" data-act="reword" data-how="gist">${canAsk() ? 'Key point only' : 'Copy prompt: key point'}</button><button type="button" class="btn line" data-act="reword" data-how="rephrase">${canAsk() ? 'Rephrase' : 'Copy prompt: rephrase'}</button></div><div class="swarn-row"><p class="flag" id="swarn" role="status"></p><button type="button" class="btn line" id="sstop" data-act="reword-stop" hidden>Cancel</button></div></div>
+    <label><span>My note (reminder, not used in drafts)</span><input id="snote" value="${E(s.note)}" placeholder="e.g. use in gap, compare with Fig. 2"></label>
     ${canAsk() ? '<label><span>When I paste something</span><select id="sauto"><option value="gist">Take the key point</option><option value="rephrase">Rephrase it</option><option value="none">Keep it as it is</option></select></label>' : ''}
     <div class="two"><label><span>Kind</span><select id="skind">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}" ${k === s.kind ? 'selected' : ''}>${v}</option>`).join('')}</select></label><label><span>Reference</span><input id="scite" value="${E(s.cite)}" placeholder="Author and year"></label><label><span>Page</span><input id="spage" value="${E(s.page)}"></label></div>${zbtn('slip')}
     <label><span>Place on</span><select id="splace"><option value="">Loose slips</option>${all().map(x => `<option value="${x.c.id}" ${at === x.c.id ? 'selected' : ''}>${x.code} ${E(name(x.c))}</option>`).join('')}</select></label>
@@ -434,16 +447,29 @@ const reword = async how => {
   } catch (e) { if (!gone()) w.textContent = trouble(e) + ' You can also write it yourself.'; }
   finally { if (stop && stop.isConnected) stop.hidden = true; }
 };
-// Several slips from the Cut view in one request.
+// Several slips from the Cut view: tries one batch request first, then falls back one-by-one if a smaller model miscounts items.
 const rewordAll = async (P, how) => {
   toast(ai + ' is rewording the new slips…');
+  let v = null, lastErr = null;
   try {
-    const got = await sample.json(`For each numbered item: ${HOW[how]} ${KEEP} Return JSON {"items": [string, …]} with ${P.length} strings, in the same order.\n\n${P.map((s, i) => `${i + 1}. ${s.text}`).join('\n')}`), v = got?.items;
-    if (!Array.isArray(v) || v.length !== P.length || v.some(t => typeof t !== 'string')) throw {};
-    const odd = P.filter((s, i) => Flow.drift(s.text, v[i]).some(x => x.startsWith('New'))).length;
-    commit(() => P.forEach((s, i) => { const x = slip(s.id); if (x && !x.mine) x.mine = v[i].trim(); })); refresh();
-    toast(odd ? `Reworded. Numbers not in the original on ${plural(odd, 'slip')}: open and check.` : 'Reworded. Open a slip to see the original or to edit it.');
-  } catch (e) { toast('The slips were kept as written. ' + trouble(e)); }
+    const got = await sample.json(`For each numbered item: ${HOW[how]} ${KEEP} Return JSON {"items": [string, …]} with ${P.length} strings, in the same order.\n\n${P.map((s, i) => `${i + 1}. ${s.text}`).join('\n')}`);
+    if (Array.isArray(got?.items) && got.items.length === P.length && got.items.every(t => typeof t === 'string' && t.trim())) v = got.items.map(t => t.trim());
+  } catch (e) { lastErr = e; }
+  if (!v) {
+    v = [];
+    for (let i = 0; i < P.length; i++) {
+      toast(`${ai} is rewording slip ${i + 1} of ${P.length}…`);
+      try {
+        const r = await sample(`${HOW[how]} ${KEEP} Return only the sentence or sentences.\n\nMATERIAL:\n${P[i].text}`);
+        v.push(!r.truncated ? r.text.trim() : '');
+      } catch (e) { lastErr = e; v.push(''); }
+    }
+  }
+  const done = P.filter((_, i) => v[i]).length;
+  if (!done) return toast('The slips were kept as written. ' + trouble(lastErr));
+  const odd = P.filter((s, i) => v[i] && Flow.drift(s.text, v[i]).some(x => x.startsWith('New'))).length;
+  commit(() => P.forEach((s, i) => { const x = slip(s.id); if (x && !x.mine && v[i]) x.mine = v[i]; })); refresh();
+  toast(odd ? `Reworded ${done} of ${P.length}. Numbers not in the original on ${plural(odd, 'slip')}: open and check.` : `Reworded ${done} of ${P.length}. Open a slip to see the original or to edit it.`);
 };
 const blobOf = url => { const [h, b] = [url.slice(0, url.indexOf(',')), url.slice(url.indexOf(',') + 1)], raw = h.includes('base64') ? atob(b) : decodeURIComponent(b); return new Blob([Uint8Array.from(raw, c => c.charCodeAt(0))], { type: h.slice(5).split(';')[0] }); };
 const shrink = async f => {
@@ -471,7 +497,7 @@ const place = (id, to, at = Infinity) => {
 };
 const saveSlip = () => {
   const id = $('#slipd').dataset.id, v = i => $('#' + i).value.trim(), to = v('splace'), old = id && slip(id), was = id && holder(id);
-  const f = { text: v('stext'), mine: v('smine'), kind: v('skind'), cite: v('scite'), page: v('spage'), img: '', ref: sref && citeOf(S.refs[sref]) === v('scite') ? sref : '' }, wordy = f.text || f.mine;
+  const f = { text: v('stext'), mine: v('smine'), note: v('snote'), kind: v('skind'), cite: v('scite'), page: v('spage'), img: '', ref: sref && citeOf(S.refs[sref]) === v('scite') ? sref : '' }, wordy = f.text || f.mine;
   if (!wordy && !pic) return toast('An empty slip has nothing to keep.');
   if (pic && ($('#skeep').checked || !wordy)) { f.img = old && S.imgs[old.img] === pic ? old.img : uid(); S.imgs[f.img] = pic; }
   $('#slipd').close();
@@ -503,12 +529,16 @@ const zscopes = async () => {
     sel.hidden = false;
   } catch {}
 };
+const drawZlist = () => {
+  const box = $('#zlist'); if (!box?.isConnected) return;
+  box.innerHTML = zfound.map((x, i) => `<div class="zrow"><p><b>${E(citeOf(x))}</b><br>${E(x.title)}</p><button class="btn line" data-act="zuse" data-i="${i}">Use</button><button class="btn line" data-act="zmarks" data-i="${i}">Highlights</button></div>`).join('') || 'Nothing found here.';
+};
 const zsearch = async q => {
   const n = ++zturn, box = $('#zlist'); if (!zfound.length) box.textContent = 'Looking in Zotero…';
   const params = new URLSearchParams({ q }); if (zcol) params.set('collection', zcol); if (zgrp) params.set('group', zgrp);
   try { const v = await call('zotero?' + params); if (n !== zturn || !box.isConnected) return; zfound = v.map(x => ({ ...tidyRef(str(x.key), x), group: str(x.group) })); }
   catch (e) { if (n === zturn && box.isConnected) { zfound = []; box.textContent = trouble(e); } return; }
-  box.innerHTML = zfound.map((x, i) => `<div class="zrow"><p><b>${E(citeOf(x))}</b><br>${E(x.title)}</p><button class="btn line" data-act="zuse" data-i="${i}">Use</button><button class="btn line" data-act="zmarks" data-i="${i}">Highlights</button></div>`).join('') || 'Nothing found here.';
+  drawZlist();
 };
 const zuse = i => {
   const x = zfound[i]; S.refs[x.key] = x; const c = citeOf(x); $('#zotd').close();
@@ -517,11 +547,11 @@ const zuse = i => {
 const zlights = async i => {
   const x = zfound[i], n = ++zturn, box = $('#zlist'); box.textContent = 'Reading your highlights…';
   const qs = 'key=' + x.key + (x.group ? '&group=' + encodeURIComponent(x.group) : '');
-  try { const v = await call('highlights?' + qs); if (n !== zturn || !box.isConnected) return; zmarks = v.map(m => ({ text: str(m.text), mine: str(m.comment), page: str(m.page) })); } catch (e) { if (n === zturn && box.isConnected) box.textContent = trouble(e); return; }
-  box.innerHTML = `<p><b>${E(citeOf(x))}</b></p>` + (zmarks.length ? zmarks.map((m, j) => `<label class="tick zmark"><input type="checkbox" data-m="${j}" checked><span>${E(m.text || m.mine)}${m.text && m.mine ? `<br><b>Your note:</b> ${E(m.mine)}` : ''}${m.page ? ` (p. ${E(m.page)})` : ''}</span></label>`).join('') + `<div class="end"><button class="btn go" data-act="ztake" data-i="${i}">Make slips</button></div>` : '<p>No highlights in this item. Highlight passages in the Zotero PDF reader and they appear here.</p>');
+  try { const v = await call('highlights?' + qs); if (n !== zturn || !box.isConnected) return; zmarks = v.map(m => ({ text: str(m.text), note: str(m.comment), page: str(m.page) })); } catch (e) { if (n === zturn && box.isConnected) box.textContent = trouble(e); return; }
+  box.innerHTML = `<p><b>${E(citeOf(x))}</b></p>` + (zmarks.length ? zmarks.map((m, j) => `<label class="tick zmark"><input type="checkbox" data-m="${j}" checked><span>${E(m.text || m.note)}${m.text && m.note ? `<br><b>Your note:</b> ${E(m.note)}` : ''}${m.page ? ` (p. ${E(m.page)})` : ''}</span></label>`).join('') + `<div class="end"><button class="btn line" data-act="zback">Back to search</button><button class="btn go" data-act="ztake" data-i="${i}">Make slips</button></div>` : '<p>No highlights in this item. Highlight passages in the Zotero PDF reader and they appear here.</p><div class="end"><button class="btn line" data-act="zback">Back to search</button></div>');
 };
 const ztake = i => {
-  const x = zfound[i], P = $$('[data-m]').filter(b => b.checked).map(b => zmarks[b.dataset.m]).map(m => ({ id: uid(), kind: 'source', text: m.text, mine: m.mine, cite: citeOf(x), page: m.page && 'p. ' + m.page, img: '', ref: x.key }));
+  const x = zfound[i], P = $$('[data-m]').filter(b => b.checked).map(b => zmarks[b.dataset.m]).map(m => ({ id: uid(), kind: 'source', text: m.text || m.note, mine: '', note: m.text ? m.note : '', cite: citeOf(x), page: m.page && 'p. ' + m.page, img: '', ref: x.key }));
   if (!P.length) return toast('Tick at least one highlight.');
   S.refs[x.key] = x; $('#zotd').close(); if ($('#slipd').open) $('#slipd').close(); view = 'board'; find = kind = '';
   commit(() => { S.slips.push(...P); S.tray.unshift(...P.map(s => s.id)); }); refresh(); toast(`${plural(P.length, 'slip')} added to the loose slips.`);
@@ -544,7 +574,7 @@ const setupCheck = async () => {
   try { local = await call('status'); } catch (e) { return void (box.textContent = trouble(e)); }
   try { await call('zotero?q='); } catch (e) { zot = e.code; }
   if (!box.isConnected) return; const m = local.model, good = '<span class="st holds">Ready.</span> ', todo = '<span class="st check">Not ready.</span> ';
-  box.innerHTML = `<h3>AI on this computer</h3><p>${m.state === 'on' ? `${good}${E(m.name)} will answer.${m.eyes ? '' : ' It cannot read screenshots.'}` : m.state === 'none' ? `${todo}Ollama is open but has no model yet. In the Terminal app, type <b>ollama pull gemma4</b>. This model also reads screenshots. The download is several gigabytes.` : `${todo}Install Ollama from ${link('ollama.com')} and open it. If it is installed, just open it.`}</p><p>You can also <button class="as-link" data-act="ai">choose an online AI</button> for a paper: Claude, ChatGPT or Qwen.</p>
+  box.innerHTML = `<h3>AI on this computer</h3><p>${m.state === 'on' ? `${good}${E(m.name)} will answer.${m.eyes ? '' : ' It cannot read screenshots.'}` : m.state === 'none' ? `${todo}Ollama is open but has no model yet. In the Terminal app, type <b>ollama pull gemma4</b>. This model also reads screenshots. The download is several gigabytes.` : `${todo}Install Ollama from ${link('ollama.com')} and open it. If it is installed, just open it.`}</p><p>You can also <button class="as-link" data-act="ai">choose another AI</button> for a paper: copy &amp; paste (Claude subscription), Claude API, ChatGPT, Qwen or DeepSeek Flash.</p>
     <h3>Zotero</h3><p>${zot === 'on' ? good + 'Your library can be searched.' : todo + (zot === 'zotero_locked' ? 'Zotero is open but does not allow access. In Zotero, open Settings, Advanced, and tick “Allow other applications on this computer to communicate with Zotero”.' : `Open Zotero. If you do not have it, get it from ${link('www.zotero.org')}.`)}</p>`;
 };
 /* ---------- choosing the AI, for this paper only ---------- */
@@ -656,7 +686,7 @@ const bibtex = () => {
     return `@${r.where ? 'article' : 'misc'}{${keys.get(r.key)},\n${fields.map(([f, v]) => `  ${f} = {${v.replace(/[{}]/g, '')}}`).join(',\n')}\n}`;
   }).join('\n\n') + (listRefs.length ? '\n' : '');
 };
-const pandocMd = () => {
+const qmd = () => {
   const allRefs = Object.values(S.refs), keys = bibKeyMap(allRefs);
   const map = allRefs.map(r => {
     const c = citeOf(r), parts = c.split(/\s+(?=\d{4}$|n\.d\.$)/);
@@ -664,7 +694,13 @@ const pandocMd = () => {
     return { re: new RegExp(`\\(${pat}\\)`, 'g'), key: keys.get(r.key) };
   });
   const sub = t => map.reduce((acc, { re, key }) => acc.replace(re, `[@${key}]`), t);
-  return `# ${S.title}\n` + S.sections.map(s => `\n## ${s.name}\n\n` + s.cards.filter(c => c.draft.trim()).map(c => sub(c.draft.trim()) + '\n').join('\n')).join('');
+  const escYaml = s => String(s || '').replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+  const head = `---\ntitle: "${escYaml(S.title)}"\n${allRefs.length ? `bibliography: ${fname('.bib')}\n` : ''}format:\n  html: default\n  docx: default\n---\n`;
+  const body = S.sections.map(s => `\n## ${s.name}\n\n` + s.cards.filter(c => c.draft.trim()).map(c => {
+    const figs = c.slips.map(slip).filter(x => x.img).map(x => `<!-- Figure slip: ${(say(x) || x.cite || 'figure').replace(/--+/g, '—')} — add Quarto figure/code chunk here -->`);
+    return [sub(c.draft.trim()), ...figs].join('\n\n') + '\n';
+  }).join('\n')).join('');
+  return head + body;
 };
 const md = () => `# ${S.title}\n` + S.sections.map(s => `\n## ${s.name}\n\n` + s.cards.filter(c => c.draft.trim()).map(c => c.draft.trim() + '\n').join('\n')).join('') + (cited().length ? '\n## References\n\n' + cited().join('\n\n') + '\n' : '') + (S.sample ? '\n(Sample text. References and numbers are invented.)\n' : '');
 const fname = ext => (S.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 50) || 'paper') + ext;
@@ -728,7 +764,7 @@ const ACT = {
   'import-go': b => {
     const parsed = Flow.parseDraft($('#impraw').value);
     if (!parsed.sections.length) return toast('Paste at least one paragraph first.');
-    const secs = parsed.sections.map(s => ({ id: uid(), name: s.name, cards: s.cards.map(c => ({ id: uid(), title: '', move: '', bridge: '', draft: c.draft, slips: [] })) }));
+    const secs = parsed.sections.map(s => ({ id: uid(), name: s.name, cards: s.cards.map(c => ({ id: uid(), title: '', move: c.move || '', bridge: '', draft: c.draft, slips: [] })) }));
     $('#zotd').close();
     if (b.dataset.mode === 'replace') commit(() => swap(clean({ title: parsed.title || 'Imported draft', slips: [], tray: [], sections: secs })));
     else commit(() => S.sections.push(...secs));
@@ -743,7 +779,7 @@ const ACT = {
     view = 'board'; find = kind = ''; cut.raw = ''; cut.bits = null; commit(() => { S.slips.push(...P); S.tray.unshift(...P.map(s => s.id)); });
     toast(`${plural(P.length, 'slip')} added to the loose slips.`); if (canAsk() && how !== 'none') rewordAll(P, how);
   },
-  zotero: b => zotero(b.dataset.to), zuse: b => zuse(+b.dataset.i), zmarks: b => zlights(+b.dataset.i), ztake: b => ztake(+b.dataset.i),
+  zotero: b => zotero(b.dataset.to), zuse: b => zuse(+b.dataset.i), zmarks: b => zlights(+b.dataset.i), ztake: b => ztake(+b.dataset.i), zback: drawZlist,
   setup, 'setup-check': setupCheck, ai: aiDialog, 'ai-use': aiUse, 'ai-test': aiTest, 'ai-forget': aiForget,
   papers: papersDialog, 'open-paper': async b => { try { await openPaper(b.dataset.f); $('#zotd').close(); } catch (e) { toast('That paper could not be opened.'); } },
   'paper-bks': b => backupsDialog(b.dataset.f, b.dataset.t),
@@ -768,7 +804,7 @@ const ACT = {
   sample: () => { commit(() => swap(clean(SAMPLE))); toast('Sample loaded. Undo brings your paper back.'); },
   'open-file': () => $('#fproj').click(),
   'save-file': () => save(fname('.storyboard.json'), project(), 'application/json'), 'save-md': () => save(fname('.md'), md(), 'text/markdown'),
-  'save-pandoc': () => save(fname('.pandoc.md'), pandocMd(), 'text/markdown'),
+  'save-qmd': () => save(fname('.qmd'), qmd(), 'text/markdown'),
   'save-bib': () => { const b = bibtex(); if (!b) return toast('No Zotero references in this paper yet.'); save(fname('.bib'), b, 'application/x-bibtex'); },
   'copy-md': () => copy(md(), 'Text copied.'), 'copy-json': () => copy(project(), 'Project data copied. Paste it into a .json file to keep it.')
 };

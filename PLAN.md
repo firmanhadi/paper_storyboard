@@ -141,13 +141,13 @@ Tests: `npm test`
 - **A model on your computer is weaker and slower than Claude.** Check its wording, and compare every number read from a screenshot with the picture.
 - **The joint check matches words, not meaning.** You can add per-paper word groups (synonyms like "sinking, subsidence, settlement") and ask the AI to check a flagged bridge's meaning, though automatic checks remain word-based.
 - **The grammar list is short.** Full correction needs the model.
-- **Zotero:** searches My Library, collections, and group libraries. Markdown export uses one plain author-year style; BibTeX (`.bib`) and Pandoc Markdown (`[@citekey]`) exports are also included.
+- **Zotero:** searches My Library, collections, and group libraries. Markdown export uses one plain author-year style; **Quarto draft (`.qmd`)** (with YAML frontmatter, `[@citekey]` citations, and figure chunk placeholders) and **BibTeX (`.bib`)** exports hand off directly into Quarto for reproducible manuscript assembly and rendering.
 - English only.
 
 ## Next steps
 
 1. **Try it on one real introduction.** Note which joint warnings are wrong and whether the model's rewording is good enough. This decides the rest.
-2. **Word export with live Zotero citations**, so the journal style is set in Word.
+2. **Handoff to Quarto:** use Paper Storyboard to construct the argument and draft, then export `.qmd` + `.bib` into a Quarto project for executable code chunks, figures, tables, and final journal rendering.
 3. **Publishing**, after a few colleagues have used it. See "Building and publishing".
 
 ## Decision for you

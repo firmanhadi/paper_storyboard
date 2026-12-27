@@ -98,6 +98,7 @@ section.sec{margin-bottom:34px}
 /* slips */
 .slip{filter:drop-shadow(0 4px 4px #14245044);cursor:grab;display:block;width:100%;text-align:start}
 .slip .paper{font-size:15px;line-height:1.38;padding:11px 14px 13px;height:auto}
+.slip .snote{display:block;margin-top:6px;padding-top:5px;border-top:1px dashed #0002;font-size:13px;font-style:italic;opacity:.82}
 .slip img{height:auto;max-height:150px;margin-bottom:6px;object-fit:contain}
 /* desk */
 dialog{border:0;padding:0;background:var(--card);color:var(--ink);border-radius:20px;width:min(1120px,calc(100vw - 24px));max-height:calc(100dvh - 24px);box-shadow:0 30px 90px #0b1534aa;overflow:auto}
@@ -181,7 +182,7 @@ mark{background:var(--mark);color:inherit;border-radius:4px;padding:0 2px;margin
     <button class="ico" id="redo" data-act="redo" aria-label="Redo" title="Redo"><svg class="i" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
     <details class="menu"><summary class="btn">File</summary><div>
       <button data-act="new">New paper</button><button data-act="papers" class="loc" hidden>My papers…</button><button data-act="import-draft">Import draft as cards…</button><button data-act="synonyms">Word groups (synonyms)…</button><button data-act="open-file">Open project file…</button>
-      <button data-act="save-file" class="dl">Save project file</button><button data-act="save-md" class="dl">Save text as Markdown</button><button data-act="save-pandoc" class="dl">Save Pandoc Markdown</button><button data-act="save-bib" class="dl">Save BibTeX (.bib)</button>
+      <button data-act="save-file" class="dl">Save project file</button><button data-act="save-md" class="dl">Save text as Markdown</button><button data-act="save-qmd" class="dl">Save Quarto draft (.qmd)</button><button data-act="save-bib" class="dl">Save BibTeX (.bib)</button>
       <button data-act="copy-md">Copy text</button><button data-act="copy-json">Copy project data</button><button data-act="sample">Load the sample paper</button><button data-act="setup" class="loc" hidden>Set up AI and Zotero…</button></div></details>
     <claude-people></claude-people><claude-comment></claude-comment><claude-share></claude-share>
   </div>

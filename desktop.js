@@ -15,7 +15,7 @@ const menu = () => Menu.setApplicationMenu(Menu.buildFromTemplate([
   { role: 'appMenu' },
   { label: 'File', submenu: [
     { label: 'New Paper', accelerator: 'Cmd+N', click: () => press('new') }, { label: 'My Papers…', accelerator: 'Cmd+O', click: () => press('papers') }, { label: 'Import Draft as Cards…', click: () => press('import-draft') },
-    { type: 'separator' }, { label: 'Open Project File…', click: () => press('open-file') }, { label: 'Save Project File…', accelerator: 'Cmd+Shift+S', click: () => press('save-file') }, { label: 'Save Text as Markdown…', accelerator: 'Cmd+E', click: () => press('save-md') }, { label: 'Save BibTeX (.bib)…', click: () => press('save-bib') },
+    { type: 'separator' }, { label: 'Open Project File…', click: () => press('open-file') }, { label: 'Save Project File…', accelerator: 'Cmd+Shift+S', click: () => press('save-file') }, { label: 'Save Text as Markdown…', accelerator: 'Cmd+E', click: () => press('save-md') }, { label: 'Save Quarto Draft (.qmd)…', click: () => press('save-qmd') }, { label: 'Save BibTeX (.bib)…', click: () => press('save-bib') },
     { type: 'separator' }, { role: 'close' }] },
   { role: 'editMenu' },
   { label: 'View', submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }] },

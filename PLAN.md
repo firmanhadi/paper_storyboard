@@ -1,0 +1,155 @@
+# Paper storyboard: plan
+
+A board for writing a scientific paper the way you once did it with print-outs and scissors: cut, arrange, join, read. Each card is one paragraph. The board shows how each paragraph hands over to the next.
+
+## Decided
+
+- **Unpublished data stays on the computer unless you decide otherwise for that paper.** The AI on the computer (Ollama) is the default, and papers are saved as files there.
+- **You choose the AI for each paper:** on this computer, Claude, ChatGPT or Qwen.
+- **It is a Mac app**, made to be shared.
+- **References come from Zotero**, read directly from the Zotero app on the same computer.
+
+## The idea
+
+In the video storyboard, every card has a picture, a narration and a "Motion" line. A paper needs the same three things.
+
+| Video storyboard | Paper storyboard |
+|---|---|
+| Picture | The evidence: slips cut from articles, results, ideas and analysis |
+| Title and timing | What the paragraph claims, its job (gap, result, comparison…) and its length |
+| Narration | The paragraph itself |
+| Motion | **The bridge**: how this paragraph leads to the next one |
+
+The bridge is the main point. Most tools help you collect references or correct sentences. This one makes the joints between sentences and paragraphs visible, so that you can repair them.
+
+The rule behind it is the "known, then new" principle: a sentence is easy to follow when it starts with something the reader has just met and ends with what is new.
+
+## Design
+
+- **Look:** the blue board and white cards of your image. Slips look like cut paper with a folded corner. White is a source, red a result, yellow an idea, dark blue an analysis; each is also labelled in words.
+- **Three views, in working order:** Cut, Arrange, Read.
+- **The desk:** clicking a card opens one paragraph between the last sentence of the paragraph before and the first sentence of the one after. You always write with both edges in sight.
+- **You stay the author:** the AI only proposes. The original wording of a source is always kept beside your own version.
+
+## Functions
+
+### 1. Capture and cut
+- Paste a paragraph or a screenshot anywhere on the page; it becomes a slip. Pictures can also be dropped in.
+- The AI reads the screenshot, then takes **only the key point** or **rephrases** it, as you choose. You edit the result by hand before saving.
+- For a long text, use Cut: snip between sentences, strike out what you do not need, keep the rest as slips.
+- Pick the reference from Zotero, or turn the highlights you made in the Zotero PDF reader into slips, with page numbers and your own notes.
+- Each slip keeps its reference and page.
+
+### 2. Arrange
+- Drag slips onto cards, cards into order, and sections up or down.
+- Give each paragraph a job. The board says which kind of slip that job usually needs.
+- Unused slips stay in the "Loose slips" tray.
+
+### 3. Join
+- Choose the relation to the next paragraph: and, but, so, because, for example, then, zooms out. Each is tied to the question in the reader's mind ("So what is wrong?").
+- Every joint gets one of three results:
+  - **Holds:** the new sentence picks up something known.
+  - **Check:** the link comes late, "This" stands alone, or the planned "but" is not signalled.
+  - **Hard cut:** nothing is carried over.
+- Sentence openers and "words to pick up" help you repair a joint without AI.
+- Move sentences up and down, or cut a paragraph in two.
+- The AI can draft from the slips, fix grammar, or suggest a bridge sentence.
+
+### 4. Check
+- A number in the text that is on no slip (for example 84 typed for 48).
+- A source on the card that is not cited.
+- Seven or more words in a row copied from a source.
+- Common grammar slips ("although … but", "the results shows"), long sentences, repeated openers.
+- After any AI rewrite: numbers or citations that were added or lost.
+
+### 5. Read
+- The whole paper as running text, with the joints marked.
+- "First sentences only": if these alone tell the story, the structure works.
+
+## How to start it
+
+1. Open the installer and drag **Paper Storyboard** to Applications.
+2. The first time, macOS may refuse to open it, because the app is not yet registered with Apple. Open System Settings, Privacy & Security, scroll down and press **Open Anyway**. This is needed once.
+3. The app checks whether the AI (Ollama) and Zotero are ready, and says what to do if not. You can write without them. The same screen is under Help, Set Up AI and Zotero.
+
+Papers are saved in `PaperStoryboard` in your home folder, with one backup for each day you work. They are deliberately **not** saved in this project folder, because it is in Dropbox and would be uploaded.
+
+For changing and testing the code, **Start storyboard.command** still opens the same board in your browser, without building the app. Both use the same saved papers.
+
+## Building and publishing
+
+`npm run app` builds two installers, for Apple silicon and Intel Macs, and puts them in Downloads. The build tools stay outside Dropbox.
+
+| Step | Who can use it | What it needs |
+|---|---|---|
+| 1. Test it yourself | You | Nothing more |
+| 2. Give it to a few colleagues | They press Open Anyway once | Nothing more |
+| 3. Publish it | Anyone, without the warning | Apple Developer Program, 99 US dollars a year, for signing and Apple's check of the app |
+
+Before step 3, decide:
+
+- **The name.** Check that nobody else uses "Paper Storyboard" for similar software.
+- **The licence.** Free and open source, free but closed, or paid. The fonts and libraries inside allow all three.
+- **Where people get it.** A small website, or a code site such as GitHub.
+- **Who answers questions**, and how often there are new versions. The app does not update itself yet.
+- **Windows.** The app is for Macs only. The board would work on Windows, but keeping the keys would need new code.
+
+## Choosing the AI
+
+Press the **AI** button at the top. It always shows what the open paper uses, and turns yellow when that is an online service.
+
+| Choice | Where your text goes | You need |
+|---|---|---|
+| On this computer (default) | Nowhere | Ollama with a model. Qwen models work here too |
+| Copy & paste (Claude subscription, claude.ai, …) | Only what you paste yourself | Claude Desktop app, claude.ai, or any chat subscription |
+| Claude API | Anthropic | An API key from platform.claude.com |
+| ChatGPT API | OpenAI | An API key from platform.openai.com |
+| Qwen API, online | Alibaba Cloud | An API key from Model Studio, and its region |
+| DeepSeek Flash, online | DeepSeek | An API key from platform.deepseek.com |
+
+- The services charge for each use. A normal chat subscription does not include it.
+- You can type another model name when a newer one comes out.
+- For Claude, a second Claude model answers if a safety check declines a request by mistake.
+
+## What protects unpublished data
+
+- Every new paper, and every project file you open from someone else, starts on this computer. Undo cannot switch a paper to an online service.
+- With an online AI, pasting sends nothing by itself unless you turn that on. Only the text or screenshot needed for the button you press is sent: a slip, or a paragraph with its slips and the paragraph before it.
+- All internet code is in one file, `online.js`. It can reach only the three services. The browser page itself can reach none.
+- API keys are kept in the macOS Keychain, not in this folder, because this folder is in Dropbox.
+- Ollama can also offer models that run on its own servers. The storyboard skips them.
+- Not covered: Zotero syncs your library if you have switched that on, and backup software may copy your home folder. Files you save yourself go to your Downloads folder.
+
+## What is in the folder
+
+| File | Content |
+|---|---|
+| `desktop.js` | The Mac app: window and menus |
+| `build-app.js`, `app-files` | Builds the installers; icon and font licences |
+| `Start storyboard.command` | Opens the board in the browser, for testing changes |
+| `server.js` | Saves papers; connects to Ollama and Zotero |
+| `online.js` | Connects to Claude, ChatGPT and Qwen; keeps the keys |
+| `node_modules` | Anthropic's own library, needed for Claude. If missing, run `npm install` |
+| `prototype/index.html`, `app.js` | The page: board, desk, cutting, Zotero panel |
+| `prototype/flow.js` | The language checks |
+| `prototype/sample.js` | A sample paper; its city, numbers and references are invented |
+
+Tests: `npm test`
+
+## Limits to know
+
+- **A model on your computer is weaker and slower than Claude.** Check its wording, and compare every number read from a screenshot with the picture.
+- **The joint check matches words, not meaning.** You can add per-paper word groups (synonyms like "sinking, subsidence, settlement") and ask the AI to check a flagged bridge's meaning, though automatic checks remain word-based.
+- **The grammar list is short.** Full correction needs the model.
+- **Zotero:** searches My Library, collections, and group libraries. Markdown export uses one plain author-year style; BibTeX (`.bib`) and Pandoc Markdown (`[@citekey]`) exports are also included.
+- English only.
+
+## Next steps
+
+1. **Try it on one real introduction.** Note which joint warnings are wrong and whether the model's rewording is good enough. This decides the rest.
+2. **Word export with live Zotero citations**, so the journal style is set in Word.
+3. **Publishing**, after a few colleagues have used it. See "Building and publishing".
+
+## Decision for you
+
+- **Do you also write in Indonesian?** The checks would need their own word lists.

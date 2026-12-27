@@ -1,0 +1,16 @@
+{
+  "name": "paper-storyboard",
+  "private": true,
+  "version": "0.3.0",
+  "scripts": {
+    "start": "node server.js --open",
+    "test": "node --test server.test.js app.test.js prototype/flow.test.js",
+    "app": "node build-app.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.25.0"
+  },
+  "productName": "Paper Storyboard",
+  "description": "Cut, arrange, join and read a scientific paper.",
+  "main": "desktop.js"
+}

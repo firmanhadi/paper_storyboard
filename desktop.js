@@ -1,0 +1,61 @@
+// The Mac app: a window around the same program that "Start storyboard.command" runs.
+const { app, BrowserWindow, Menu, shell, dialog } = require('electron');
+const path = require('node:path'), crypto = require('node:crypto');
+
+// A test folder for papers also gets its own settings, so that tests never touch real ones.
+if (process.env.STORYBOARD_DIR) app.setPath('userData', path.join(process.env.STORYBOARD_DIR, 'profile'));
+const LINKS = new Set(['ollama.com', 'www.zotero.org', 'claude.ai', 'platform.claude.com', 'platform.openai.com', 'modelstudio.console.alibabacloud.com', 'platform.deepseek.com']);
+let win = null, home = '';
+
+const openLink = url => { try { const u = new URL(url); if (u.protocol === 'https:' && LINKS.has(u.host)) shell.openExternal(u.href); } catch {} };
+const run = code => win?.webContents.executeJavaScript(code).catch(() => {});
+const press = act => run(`document.querySelector('dialog[open]') || document.querySelector('.menu [data-act="${act}"]').click()`);
+
+const menu = () => Menu.setApplicationMenu(Menu.buildFromTemplate([
+  { role: 'appMenu' },
+  { label: 'File', submenu: [
+    { label: 'New Paper', accelerator: 'Cmd+N', click: () => press('new') }, { label: 'My Papers…', accelerator: 'Cmd+O', click: () => press('papers') }, { label: 'Import Draft as Cards…', click: () => press('import-draft') },
+    { type: 'separator' }, { label: 'Open Project File…', click: () => press('open-file') }, { label: 'Save Project File…', accelerator: 'Cmd+Shift+S', click: () => press('save-file') }, { label: 'Save Text as Markdown…', accelerator: 'Cmd+E', click: () => press('save-md') }, { label: 'Save BibTeX (.bib)…', click: () => press('save-bib') },
+    { type: 'separator' }, { role: 'close' }] },
+  { role: 'editMenu' },
+  { label: 'View', submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }] },
+  { role: 'windowMenu' },
+  { role: 'help', submenu: [{ label: 'Set Up AI and Zotero', click: () => press('setup') }] }
+]));
+
+const open = () => {
+  if (win) { if (win.isMinimized()) win.restore(); return win.focus(); }
+  win = new BrowserWindow({ width: 1360, height: 900, minWidth: 420, minHeight: 500, title: 'Paper Storyboard', backgroundColor: '#8fb0ee', webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, spellcheck: true } });
+  let saved = false;
+  win.on('close', e => { // finish saving before the window goes
+    if (saved) return; e.preventDefault(); saved = true;
+    Promise.race([run('window.saveNow?.()'), new Promise(ok => setTimeout(ok, 3000))]).finally(() => { win?.close(); if (quitting) app.quit(); });
+  });
+  win.on('closed', () => win = null);
+  win.loadURL(home);
+};
+
+let quitting = false;
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on('second-instance', open);
+  app.on('before-quit', () => quitting = true);
+  app.on('window-all-closed', () => app.quit());
+  // The window shows the storyboard and nothing else. Known links open in the normal browser.
+  app.on('web-contents-created', (_, w) => {
+    w.setWindowOpenHandler(({ url }) => { openLink(url); return { action: 'deny' }; });
+    w.on('will-navigate', (e, url) => { if (new URL(url).origin !== new URL(home).origin) { e.preventDefault(); openLink(url); } });
+    w.on('will-attach-webview', e => e.preventDefault());
+  });
+  app.whenReady().then(async () => {
+    // A new password for every start: other programs and other users of this Mac cannot read papers through the port.
+    const token = crypto.randomBytes(32).toString('hex'), { start } = require('./server.js');
+    let s; try { s = await start(4871, { token }); } catch (e) { if (e.code !== 'EADDRINUSE') throw e; s = await start(0, { token }); }
+    home = `http://127.0.0.1:${s.address().port}/`;
+    const { session } = require('electron'), ses = session.defaultSession;
+    ses.setPermissionRequestHandler((_, permission, ok) => ok(permission === 'clipboard-sanitized-write'));
+    ses.webRequest.onBeforeSendHeaders({ urls: [home + 'api/*'] }, (d, ok) => ok({ requestHeaders: { ...d.requestHeaders, 'x-storyboard': token } }));
+    app.setAboutPanelOptions({ applicationName: 'Paper Storyboard', applicationVersion: app.getVersion(), credits: 'Cut, arrange, join and read a scientific paper.\nFonts: Nunito and Source Serif 4, SIL Open Font License.' });
+    menu(); open(); app.on('activate', open);
+  }).catch(e => { dialog.showErrorBox('Paper Storyboard could not start', String(e.message || e)); app.exit(1); });
+}

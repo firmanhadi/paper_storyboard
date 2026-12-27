@@ -80,3 +80,19 @@ test('Quarto citations and cross-references work cleanly with checks and drift',
   ok(F.cited('As @devries2019clay showed, clay compacts.', 'de Vries 2019'));
   eq(F.drift('Rates agree [@okoro2020radar] in @fig-2.', 'Rates agree in @fig-2.'), ['Lost citation: @okoro2020radar']);
 });
+test('Indonesian morphology, joins, seams, grammar checks, and draft import', () => {
+  eq(F.sentences('Laju penurunan mencapai 48 mm per tahun (Abidin dkk. 2023). Lihat Gbr. 2.'), ['Laju penurunan mencapai 48 mm per tahun (Abidin dkk. 2023).', 'Lihat Gbr. 2.']);
+  ok(F.kin('penurunan', 'menurun', [], 'id'));
+  ok(F.kin('pemetaan', 'dipetakan', [], 'id'));
+  ok(F.kin('pengukuran', 'diukur', [], 'id'));
+  eq(F.join('Muka tanah pesisir terus menurun.', 'Penurunan tersebut merusak saluran drainase.', [], 'id').state, 'holds');
+  eq(F.join('Muka tanah pesisir terus menurun.', 'Ini menyebabkan genangan rob.', [], 'id').state, 'check');
+  eq(F.join('Muka tanah pesisir terus menurun.', 'Hal ini menyebabkan genangan rob.', [], 'id').state, 'holds');
+  eq(F.seam('Radar memetakan laju penurunan.', 'Namun, pemerintah belum memakai peta tersebut.', 'but', [], 'id').state, 'holds');
+  eq(F.seam('Radar memetakan laju penurunan.', 'Peta tersebut dipakai setiap tahun.', 'but', [], 'id').state, 'check');
+  const g = F.checks('Meskipun saluran sudah diperbaiki, tetapi analisa diatas membahas tentang banyak faktor-faktor.', [], [], 'id').filter(x => x.type === 'Grammar');
+  ok(g.length >= 4, 'expected Indonesian grammar checks');
+  eq(F.numbers('Pada Gambar 2 dan Tabel 3 laju mencapai 48 mm (Abidin dkk. 2023).'), ['48']);
+  const p = F.parseDraft('# Penurunan Muka Tanah\n\n## Pendahuluan\nParagraf satu.\n\n## Metode Penelitian\nKami mengukur 62 citra.\n\n## Kesimpulan\nSaluran perlu diperbaiki.');
+  eq(p.sections.map(s => s.cards[0].move), ['', 'method', 'end']);
+});

@@ -11,6 +11,8 @@ const Flow = (() => {
     up down out off again once ask et al fig figure table section e.g i.e whether
     example instance addition contrast result consequence fact order case`.split(/\s+/));
 
+  const STOP_ID = new Set(`yang dan atau tetapi tapi namun sedangkan melainkan lalu kemudian sehingga karena sebab maka agar supaya untuk bagi dengan tanpa pada di ke dari dalam atas bawah antara terhadap tentang oleh sebagai secara serta yaitu yakni adalah ialah merupakan telah sudah sedang akan dapat bisa boleh harus perlu ingin belum tidak bukan tak hanya juga pun pula lagi masih sangat amat lebih paling kurang cukup terlalu semua seluruh setiap tiap beberapa banyak sedikit sebagian lain lainnya sendiri sama seperti bagai ini itu tersebut hal halnya sini situ sana kami kita saya aku mereka ia dia beliau nya para sang si satu dua tiga empat lima enam tujuh delapan sembilan sepuluh pertama kedua ketiga selanjutnya akhirnya berdasarkan umum umumnya baru baik digunakan menggunakan menunjukkan penelitian studi kajian makalah tulisan hasil temuan gambar tabel bagian bab dkk misalnya contohnya`.split(/\s+/));
+
   const words = t => (String(t).toLowerCase().replace(/[’]/g, "'").match(/[\p{L}][\p{L}\p{N}'-]*/gu) || []).map(w => w.replace(/'s$|'$/, ''));
 
   const stem = w => {
@@ -24,26 +26,55 @@ const Flow = (() => {
   const undouble = w => /([bdgmnprt])\1$/.test(w) ? w.slice(0, -1) : w;
   const base = w => stem(w).replace(/e$/, '');
 
+  // Light Indonesian root candidates (handles me-/pe- nasal assimilation, di-/ber-/ter-/ke-/se-, -kan/-an/-i/-nya).
+  const rootsId = w => {
+    let s = w;
+    if (s.length > 5) s = s.replace(/(nya|lah|kah|pun)$/, '');
+    const stripped = [s];
+    if (s.length > 5 && /(kan|an|i)$/.test(s)) stripped.push(s.replace(/(kan|an|i)$/, ''));
+    const out = new Set();
+    for (const x of stripped) {
+      out.add(x);
+      let m;
+      if ((m = x.match(/^(?:me|pe)ny([aiueo].{2,})$/))) { out.add('s' + m[1]); out.add('ny' + m[1]); }
+      else if ((m = x.match(/^(?:me|pe)ng([aiueo].{2,})$/))) { out.add(m[1]); out.add('k' + m[1]); }
+      else if ((m = x.match(/^(?:me|pe)ng(.{3,})$/))) { out.add(m[1]); }
+      else if ((m = x.match(/^(?:me|pe)m([aiueo].{2,})$/))) { out.add('p' + m[1]); out.add('m' + m[1]); }
+      else if ((m = x.match(/^(?:me|pe)m(.{3,})$/))) { out.add(m[1]); }
+      else if ((m = x.match(/^(?:me|pe)n([aiueo].{2,})$/))) { out.add('t' + m[1]); out.add('n' + m[1]); }
+      else if ((m = x.match(/^(?:me|pe)n(.{3,})$/))) { out.add(m[1]); }
+      else if ((m = x.match(/^(?:ber|ter|per|di|ke|se|me|pe)(.{3,})$/))) { out.add(m[1]); }
+    }
+    return [...out].filter(r => r.length >= 3);
+  };
+
   // Same word family: equal stems, a long shared beginning (subside / subsidence), or same synonym group.
-  const kinBase = (a, b) => {
+  const kinBase = (a, b, lang = 'en') => {
+    if (lang === 'id') {
+      const ra = rootsId(a), rb = rootsId(b);
+      if (ra.some(x => rb.includes(x))) return true;
+    }
     const x = base(a), y = base(b);
     if (x === y) return true;
     let i = 0;
     while (i < x.length && x[i] === y[i]) i++;
     return i >= 6 && i / Math.max(x.length, y.length) >= 0.6;
   };
-  const kin = (a, b, synonyms = []) => {
-    if (kinBase(a, b)) return true;
+  const kin = (a, b, synonyms = [], lang = 'en') => {
+    if (kinBase(a, b, lang)) return true;
     for (const g of synonyms || []) {
       const ws = g.flatMap(words);
-      if (ws.some(w => kinBase(a, w)) && ws.some(w => kinBase(b, w))) return true;
+      if (ws.some(w => kinBase(a, w, lang)) && ws.some(w => kinBase(b, w, lang))) return true;
     }
     return false;
   };
 
-  const terms = t => words(t).filter(w => w.length > 2 && !STOP.has(w) && !STOP.has(stem(w)));
+  const terms = (t, lang = 'en') => {
+    const stop = lang === 'id' ? STOP_ID : STOP;
+    return words(t).filter(w => w.length > 2 && !stop.has(w) && (lang === 'id' || !stop.has(stem(w))));
+  };
 
-  const ABBR = /(?:\b(?:et al|fig|figs|eq|eqs|e\.g|i\.e|vs|cf|approx|ca|no|dr|prof|st|sec|ref|refs|tab|resp|etc)|\b[A-Z])\.$/i;
+  const ABBR = /(?:\b(?:et al|dkk|fig|figs|gbr|gb|eq|eqs|e\.g|i\.e|vs|cf|approx|ca|no|dr|prof|st|sec|ref|refs|tab|resp|etc|hlm|hal|vol|dsb|dll)|\b[A-Z])\.$/i;
   const sentences = text => {
     const out = [];
     for (const para of String(text).split(/\n+/)) {
@@ -63,24 +94,29 @@ const Flow = (() => {
   const POINT = /^(this|these|that|those|such|both|it|they|its|their|the former|the latter|here)\b\s*([\p{L}'-]*)/iu;
   const VERB = /^(is|are|was|were|be|has|have|had|do|does|did|can|could|may|might|must|will|would|should|shows?|showed|suggests?|suggested|indicates?|indicated|means?|meant|implies|imply|implied|makes?|made|leads?|led|confirms?|confirmed|demonstrates?|demonstrated|allows?|allowed|explains?|explained|causes?|caused|helps?|helped|gives?|gave|agrees?|agreed|supports?|supported|proves?|proved|happens?|happened|occurs?|occurred|creates?|created|leaves?|left|highlights?|highlighted|reveals?|revealed|produces?|produced|requires?|required|prevents?|prevented|reduces?|reduced|increases?|increased|remains?|remained|becomes?|became|raises?|raised|poses?|posed|drives?|drove|limits?|limited|reflects?|reflected|challenges?|challenged|contradicts?|contradicted|complicates?|complicated|underscores?|underscored|illustrates?|illustrated|motivates?|motivated|warrants?|warranted|yields?|yielded|triggers?|triggered|accelerates?|accelerated|alters?|altered|affects?|affected|depends?|depended|differs?|differed|varies?|varied|compares?|compared|follows?|followed|stems?|stemmed|arises?|arose|tends?|tended|appears?|appeared|seems?|seemed|fails?|failed|lacks?|lacked|needs?|needed|enables?|enabled|ensures?|ensured|provides?|provided|offers?|offered|presents?|presented|represents?|represented|also|not|therefore|clearly|often|usually|rarely|never|still|only|further)$/i;
 
+  const CONNECT_ID = /^(namun|akan tetapi|tetapi|oleh karena itu|oleh sebab itu|dengan demikian|sehingga|akibatnya|selain itu|di samping itu|lebih lanjut|selanjutnya|kemudian|sementara itu|meskipun demikian|walaupun demikian|sebaliknya|di sisi lain|sebagai contoh|misalnya|contohnya|demikian pula|serupa dengan itu|akhirnya|pertama|kedua|ketiga|karena itu|sebab itu|secara keseluruhan|secara umum|secara lebih luas)\b[,\s]*/i;
+  const POINT_ID = /^(hal ini|hal tersebut|kondisi ini|fenomena ini|hasil ini|temuan ini|data ini|metode ini|pendekatan ini|ini|itu|tersebut|keduanya|mereka|di sini)\b\s*([\p{L}'-]*)/iu;
+  const VERB_ID = /^(adalah|ialah|merupakan|menunjukkan|mengindikasikan|membuktikan|menyebabkan|mengakibatkan|menjelaskan|menggambarkan|menandakan|menciptakan|menimbulkan|memengaruhi|mempengaruhi|berarti|terjadi|muncul|dapat|bisa|akan|telah|sudah|tidak|belum|juga|sangat|lebih|tetap|menjadi|membuat|memberikan|memerlukan|membutuhkan|menghasilkan|mengurangi|meningkatkan|membatasi|mendorong|memicu|berbeda|bergantung|berasal|mencerminkan|memperlihatkan|memungkinkan|memastikan|menawarkan)$/i;
+
   const uniq = a => [...new Set(a)];
-  const carried = (a, b, synonyms = []) => {
-    const A = terms(a);
-    return uniq(terms(b).filter(w => A.some(x => kin(x, w, synonyms))));
+  const carried = (a, b, synonyms = [], lang = 'en') => {
+    const A = terms(a, lang);
+    return uniq(terms(b, lang).filter(w => A.some(x => kin(x, w, synonyms, lang))));
   };
 
   // How sentence b is attached to sentence a. state: holds | check | cut
-  const join = (a, b, synonyms = []) => {
-    const shared = carried(a, b, synonyms), all = words(b);
-    const cue = (b.match(CONNECT) || [''])[0].replace(/[,\s]+$/, '');
-    const rest = b.replace(CONNECT, '');
+  const join = (a, b, synonyms = [], lang = 'en') => {
+    const isId = lang === 'id', shared = carried(a, b, synonyms, lang), all = words(b);
+    const conn = isId ? CONNECT_ID : CONNECT, ptr = isId ? POINT_ID : POINT, vb = isId ? VERB_ID : VERB;
+    const cue = (b.match(conn) || [''])[0].replace(/[,\s]+$/, '');
+    const rest = b.replace(conn, '');
     const early = shared.filter(w => all.indexOf(w) < Math.max(7, Math.ceil(all.length * 0.45)));
     if (early.length) return { state: 'holds', words: shared, note: `Picks up ${list(early)}.` };
-    const p = rest.match(POINT);
+    const p = rest.match(ptr);
     if (p) {
       const pointer = p[1].toLowerCase(), noun = p[2];
-      if (/^(this|these|that|those)$/.test(pointer) && (!noun || VERB.test(noun)))
-        return { state: 'check', words: shared, note: `“${p[1]}” stands alone. ${/^th(is|at)$/.test(pointer) ? 'This what?' : 'These what?'} Add the noun.` };
+      if ((isId ? /^(ini|itu)$/ : /^(this|these|that|those)$/).test(pointer) && (!noun || vb.test(noun)))
+        return { state: 'check', words: shared, note: isId ? `“${p[1]}” stands alone. Ini apa? Add the noun (e.g. “Temuan ini …”).` : `“${p[1]}” stands alone. ${/^th(is|at)$/.test(pointer) ? 'This what?' : 'These what?'} Add the noun.` };
       return { state: 'holds', words: shared, note: `Points back with “${(p[1] + ' ' + noun).trim()}”.` };
     }
     if (shared.length) return { state: 'check', words: shared, note: `${list(shared, true)} comes late. Try moving it to the front of the sentence.` };
@@ -103,18 +139,28 @@ const Flow = (() => {
     wide: /\b(overall|together|more broadly|in general|beyond|these (results|findings)|taken together|in sum)\b/i
   };
 
+  const SIGNAL_ID = {
+    but: /\b(namun|tetapi|tapi|akan tetapi|meskipun|walaupun|kendati|sedangkan|sebaliknya|di sisi lain|berbeda dengan|tidak|bukan|belum|jarang|sedikit)\b/i,
+    so: /\b(sehingga|oleh karena itu|oleh sebab itu|karena itu|dengan demikian|maka|akibatnya|dampaknya|hasilnya)\b/i,
+    why: /\b(karena|sebab|disebabkan|diakibatkan|faktor|alasan|dipicu|berasal dari|akibat)\b/i,
+    eg: /\b(misalnya|contohnya|sebagai contoh|seperti|antara lain|khususnya|dalam kasus|salah satu)\b/i,
+    add: /\b(selain itu|di samping itu|juga|pula|serta|lebih lanjut|demikian pula|serupa|kedua|tambahan)\b/i,
+    then: /\b(kemudian|selanjutnya|setelah itu|berikutnya|tahap selanjutnya|pertama|kedua|akhirnya|sebelumnya)\b/i,
+    wide: /\b(secara keseluruhan|secara umum|secara lebih luas|dengan demikian|secara garis besar|temuan ini|hasil-hasil ini|ringkasnya|singkatnya)\b/i
+  };
+
   // How paragraph b is attached to paragraph a, given the planned relation.
-  const seam = (a, b, rel, synonyms = []) => {
-    const A = sentences(a), B = sentences(b);
+  const seam = (a, b, rel, synonyms = [], lang = 'en') => {
+    const A = sentences(a), B = sentences(b), sig = lang === 'id' ? SIGNAL_ID : SIGNAL;
     if (!A.length || !B.length) return { state: 'empty', words: [], note: !B.length ? 'The next paragraph is not written yet.' : 'This paragraph is not written yet.' };
     const first = B[0];
-    let r = join(A.slice(-2).join(' '), first, synonyms);
+    let r = join(A.slice(-2).join(' '), first, synonyms, lang);
     if (r.state === 'cut' || (r.state === 'check' && !r.words.length)) {
-      const far = carried(a, first, synonyms);
+      const far = carried(a, first, synonyms, lang);
       if (far.length) r = { state: 'check', words: far, note: `Picks up ${list(far)} from earlier in the paragraph, not from its end.` };
       else if (r.state === 'cut') r = { ...r, note: 'Hard cut. The new paragraph picks up nothing from the one before.' };
     }
-    if (rel && SIGNAL[rel] && !SIGNAL[rel].test(first))
+    if (rel && sig[rel] && !sig[rel].test(first))
       r = { ...r, state: r.state === 'holds' ? 'check' : r.state, note: r.note + ' The first sentence does not yet signal the relation you planned.', unsignalled: true };
     return r;
   };
@@ -126,7 +172,7 @@ const Flow = (() => {
       .replace(/\[@[^\]]+\]/g, ' ')
       .replace(/@(?:fig|tbl|eq|sec|lst)-[\w-]+/gi, ' ')
       .replace(/@[a-zA-Z][\w:-]*\d[\w:-]*/g, ' ')
-      .replace(/\b(fig(ure)?s?|tables?|eqs?|equations?|sections?|step|chapter)\.?\s*\d+/gi, ' ');
+      .replace(/\b(fig(ure)?s?|tables?|gambar|gbr|tabel|persamaan|eqs?|equations?|sections?|bagian|step|chapter|bab)\.?\s*\d+/gi, ' ');
     return uniq((s.match(/(?<![\p{L}\p{N}.-])-?\d+(?:[.,\u202f\u00a0 ]\d{3}(?!\d))*(?:\.\d+)?/gu) || [])
       .map(n => n.replace(/[,\s\u202f\u00a0]/g, '')).filter(n => !/^(19|20)\d\d$/.test(n)));
   };
@@ -182,11 +228,23 @@ const Flow = (() => {
     [/\baccording to\b[^.]*,\s*(it )?(shows?|stated?|said|says)\b/i, 'After “according to X”, state the fact directly.']
   ];
 
+  const HABITS_ID = [
+    [/\b(meskipun|walaupun|kendati)\b[^.;]*,\s*(tetapi|namun|tapi)\b/i, '“Meskipun/walaupun … tetapi/namun” menggandakan pertentangan. Pilih salah satu.'],
+    [/\b(karena|sebab)\b[^.;]*,\s*(sehingga|maka)\b/i, '“Karena … sehingga/maka” menggandakan sebab-akibat. Pilih salah satu.'],
+    [/\bdi\s*mana\b/i, 'Hindari “di mana” sebagai kata hubung; gunakan “yang”, “tempat”, atau ubah susunan kalimat.'],
+    [/\b(diatas|dibawah|didalam|diluar|disini|disana|disamping|dibagian)\b/i, 'Kata depan “di” penunjuk tempat ditulis terpisah (di atas, di bawah, di dalam, di luar, di sini, di samping).'],
+    [/\b(analisa|hipotesa|sintesa|metoda|sistim|aktifitas|kwalitas|kwantitas|resiko|praktek|obyek|subyek|tehnik|frekwensi|jadual|effektif|propinsi|standart|karna)\b/i, 'Bentuk tidak baku (KBBI): gunakan analisis, hipotesis, metode, sistem, aktivitas, kualitas, risiko, praktik, objek, subjek, teknik, frekuensi, jadwal, efektif, provinsi, standar, atau karena.'],
+    [/\b(sangat|amat)\s+\p{L}+\s+sekali\b/iu, 'Pleonasme (“sangat … sekali”). Pilih salah satu.'],
+    [/\b(para|banyak|beberapa|berbagai|semua|seluruh)\s+(\p{L}+)-\2\b/iu, 'Bentuk jamak ganda (“banyak/para/beberapa …-…”). Cukup gunakan bentuk tunggal setelah kata bilangan.'],
+    [/\b(agar supaya|demi untuk)\b/i, 'Kata hubung ganda (“agar supaya” / “demi untuk”). Pilih salah satu.'],
+    [/\b(membahas|menjelaskan|menguraikan)\s+tentang\b/i, 'Kata kerja transitif ini tidak perlu diikuti “tentang”.']
+  ];
+
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
   // Everything worth a look inside one card. slips: [{kind,text,cite}]
-  const checks = (draft, slips, needs = []) => {
-    const out = [], S = sentences(draft);
+  const checks = (draft, slips, needs = [], lang = 'en') => {
+    const out = [], S = sentences(draft), habits = lang === 'id' ? HABITS_ID : HABITS, conn = lang === 'id' ? CONNECT_ID : CONNECT;
     if (!S.length) return out;
     if (slips.length) {
       const evidence = numbers(slips.map(s => s.text).join(' \n '));
@@ -200,9 +258,9 @@ const Flow = (() => {
     }
     const have = new Set(slips.map(s => s.kind)), miss = needs.filter(k => !have.has(k));
     if (miss.length) out.push({ type: 'Evidence', note: `This kind of paragraph usually needs a slip marked ${miss.join(' and ')}.` });
-    for (const [re, note] of HABITS) { const m = draft.match(re); if (m) out.push({ type: 'Grammar', note, at: m[0].length > 60 ? m[0].slice(0, 57) + '…' : m[0] }); }
+    for (const [re, note] of habits) { const m = draft.match(re); if (m) out.push({ type: 'Grammar', note, at: m[0].length > 60 ? m[0].slice(0, 57) + '…' : m[0] }); }
     S.forEach((s, i) => { const n = words(s).length; if (n > 35) out.push({ type: 'Length', note: `Sentence ${i + 1} has ${plural(n, 'word')}. Consider cutting it in two.` }); });
-    const cues = S.map(s => (s.match(CONNECT) || [])[1]?.toLowerCase());
+    const cues = S.map(s => (s.match(conn) || [])[1]?.toLowerCase());
     cues.forEach((c, i) => { if (c && c === cues[i - 1]) out.push({ type: 'Repeats', note: `Two sentences in a row start with “${c}”.` }); });
     return out;
   };
@@ -210,7 +268,7 @@ const Flow = (() => {
   // What a rewrite added or lost, so that it can be checked before it is used.
   const drift = (before, after) => {
     const a = numbers(before), b = numbers(after), cites = t => uniq([
-      ...(String(t).match(/\p{Lu}[\p{L}'’-]+(?: and \p{Lu}[\p{L}'’-]+| et al\.?)?,? \(?(?:19|20)\d\d[a-z]?/gu) || []).map(c => c.replace(/[,(]/g, '')),
+      ...(String(t).match(/\p{Lu}[\p{L}'’-]+(?: (?:and|dan) \p{Lu}[\p{L}'’-]+| (?:et al|dkk)\.?)?,? \(?(?:19|20)\d\d[a-z]?/gu) || []).map(c => c.replace(/[,(]/g, '')),
       ...(String(t).match(/@(?!fig-|tbl-|eq-|sec-|lst-)[a-zA-Z][\w:-]*\d[\w:-]*/gi) || [])
     ]);
     const c = cites(before), d = cites(after), out = [];
@@ -241,14 +299,14 @@ const Flow = (() => {
   };
 
   // Turns an existing Markdown or plain-text draft into sections and paragraph cards.
-  const STD_SEC = /^(abstract|introduction|background|literature review|materials? and methods?|data and methods?|methods?|methodology|results?|results? and discussion|discussion|limitations?|conclusions?|acknowledg(?:e)?ments?)$/i;
+  const STD_SEC = /^(abstract|abstrak|introduction|pendahuluan|background|latar belakang|literature review|tinjauan pustaka|materials? and methods?|data and methods?|bahan dan metode|data dan metode|metode(?: penelitian)?|metodologi|methods?|methodology|results?|hasil|results? and discussion|hasil dan pembahasan|discussion|pembahasan|limitations?|keterbatasan|conclusions?|kesimpulan|simpulan|acknowledg(?:e)?ments?|ucapan terima kasih)$/i;
   const guessMove = sec => {
     const s = String(sec || '').toLowerCase();
-    if (/\b(data|method|material)/.test(s)) return 'method';
-    if (/\bresult/.test(s)) return 'result';
-    if (/\blimit/.test(s)) return 'limit';
-    if (/\bdiscussion/.test(s)) return 'meaning';
-    if (/\bconclusion/.test(s)) return 'end';
+    if (/\b(data|method|material|metode|metodologi|bahan)/.test(s)) return 'method';
+    if (/\b(result|hasil)/.test(s)) return 'result';
+    if (/\b(limit|keterbatasan)/.test(s)) return 'limit';
+    if (/\b(discussion|pembahasan)/.test(s)) return 'meaning';
+    if (/\b(conclusion|kesimpulan|simpulan)/.test(s)) return 'end';
     return '';
   };
   const parseDraft = text => {

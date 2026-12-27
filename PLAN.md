@@ -5,7 +5,7 @@ A board for writing a scientific paper the way you once did it with print-outs a
 ## Decided
 
 - **Unpublished data stays on the computer unless you decide otherwise for that paper.** The AI on the computer (Ollama) is the default, and papers are saved as files there.
-- **You choose the AI for each paper:** on this computer, Claude, ChatGPT or Qwen.
+- **You choose the AI for each paper:** on this computer, copy & paste (Claude subscription / web), Claude API, ChatGPT, Qwen, or DeepSeek Flash.
 - **It is a Mac app**, made to be shared.
 - **References come from Zotero**, read directly from the Zotero app on the same computer.
 
@@ -115,7 +115,7 @@ Press the **AI** button at the top. It always shows what the open paper uses, an
 
 - Every new paper, and every project file you open from someone else, starts on this computer. Undo cannot switch a paper to an online service.
 - With an online AI, pasting sends nothing by itself unless you turn that on. Only the text or screenshot needed for the button you press is sent: a slip, or a paragraph with its slips and the paragraph before it.
-- All internet code is in one file, `online.js`. It can reach only the three services. The browser page itself can reach none.
+- All internet code is in one file, `online.js`. It can reach only the four API services (Anthropic, OpenAI, Alibaba Cloud, DeepSeek). The browser page itself can reach none.
 - API keys are kept in the macOS Keychain, not in this folder, because this folder is in Dropbox.
 - Ollama can also offer models that run on its own servers. The storyboard skips them.
 - Not covered: Zotero syncs your library if you have switched that on, and backup software may copy your home folder. Files you save yourself go to your Downloads folder.
@@ -128,7 +128,7 @@ Press the **AI** button at the top. It always shows what the open paper uses, an
 | `build-app.js`, `app-files` | Builds the installers; icon and font licences |
 | `Start storyboard.command` | Opens the board in the browser, for testing changes |
 | `server.js` | Saves papers; connects to Ollama and Zotero |
-| `online.js` | Connects to Claude, ChatGPT and Qwen; keeps the keys |
+| `online.js` | Connects to Claude, ChatGPT, Qwen and DeepSeek; keeps the keys |
 | `node_modules` | Anthropic's own library, needed for Claude. If missing, run `npm install` |
 | `prototype/index.html`, `app.js` | The page: board, desk, cutting, Zotero panel |
 | `prototype/flow.js` | The language checks |
@@ -142,14 +142,10 @@ Tests: `npm test`
 - **The joint check matches words, not meaning.** You can add per-paper word groups (synonyms like "sinking, subsidence, settlement") and ask the AI to check a flagged bridge's meaning, though automatic checks remain word-based.
 - **The grammar list is short.** Full correction needs the model.
 - **Zotero:** searches My Library, collections, and group libraries. Markdown export uses one plain author-year style; **Quarto draft (`.qmd`)** (with YAML frontmatter, `[@citekey]` citations, and figure chunk placeholders) and **BibTeX (`.bib`)** exports hand off directly into Quarto for reproducible manuscript assembly and rendering.
-- English only.
+- **Languages:** supports **English** and **Bahasa Indonesia** per paper (word-family stemming, connectors, standalone-pointer checks, academic grammar/KBBI checks, sentence openers, Zotero `dan`/`dkk.` citations, AI prompts, and `lang: id` in Quarto exports).
 
 ## Next steps
 
 1. **Try it on one real introduction.** Note which joint warnings are wrong and whether the model's rewording is good enough. This decides the rest.
 2. **Handoff to Quarto:** use Paper Storyboard to construct the argument and draft, then export `.qmd` + `.bib` into a Quarto project for executable code chunks, figures, tables, and final journal rendering.
 3. **Publishing**, after a few colleagues have used it. See "Building and publishing".
-
-## Decision for you
-
-- **Do you also write in Indonesian?** The checks would need their own word lists.

@@ -35,7 +35,7 @@ Unpublished data stays on your computer by default. Every new paper starts local
 
 | Mode | Where text goes | Requirement |
 |---|---|---|
-| **On this computer (default)** | Nowhere | [Ollama](https://ollama.com/) with a local model (cloud Ollama models are skipped) |
+| **On this computer (default)** | Nowhere | [Ollama](https://ollama.com/) (`127.0.0.1:11434`) or [LM Studio](https://lmstudio.ai/) (`127.0.0.1:1234`) — cloud Ollama models are skipped |
 | **Copy & paste (Claude subscription, claude.ai, …)** | Only what you paste yourself | Claude Desktop app, `claude.ai`, or any chat subscription — paste replies back for inline word diffs and number/citation drift checks |
 | **Claude API / ChatGPT API / Qwen API / DeepSeek Flash** | Selected provider only | Your own API key (stored in macOS Keychain, never saved in files) |
 

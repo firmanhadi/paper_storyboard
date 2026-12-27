@@ -4,7 +4,7 @@ const path = require('node:path'), crypto = require('node:crypto');
 
 // A test folder for papers also gets its own settings, so that tests never touch real ones.
 if (process.env.STORYBOARD_DIR) app.setPath('userData', path.join(process.env.STORYBOARD_DIR, 'profile'));
-const LINKS = new Set(['ollama.com', 'www.zotero.org', 'claude.ai', 'platform.claude.com', 'platform.openai.com', 'modelstudio.console.alibabacloud.com', 'platform.deepseek.com']);
+const LINKS = new Set(['ollama.com', 'lmstudio.ai', 'www.zotero.org', 'claude.ai', 'platform.claude.com', 'platform.openai.com', 'modelstudio.console.alibabacloud.com', 'platform.deepseek.com']);
 let win = null, home = '';
 
 const openLink = url => { try { const u = new URL(url); if (u.protocol === 'https:' && LINKS.has(u.host)) shell.openExternal(u.href); } catch {} };

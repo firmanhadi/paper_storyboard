@@ -16,4 +16,8 @@ const zotero = port => serve(port, q => {
   if (q.url.startsWith('/api/users/0/items/AAAA1111/children')) return [item('PDFF1111', { itemType: 'attachment' })];
   if (q.url.startsWith('/api/users/0/items/PDFF1111/children')) return [item('H2', { itemType: 'annotation', annotationText: 'Rates cover a whole city.', annotationComment: 'use in gap', annotationPageLabel: '11', annotationSortIndex: '00010' }), item('H1', { itemType: 'annotation', annotationText: 'Radar sees 5 mm.', annotationPageLabel: '3', annotationSortIndex: '00002' })];
 });
-module.exports = { ollama, zotero, seen };
+const lmstudio = port => serve(port, (q, b) => {
+  if (q.url === '/api/v0/models') return { data: [{ id: 'qwen3.5-14b', type: 'llm', state: 'loaded' }, { id: 'text-embedding-nomic', type: 'embeddings', state: 'not-loaded' }] };
+  if (q.url === '/v1/chat/completions') { seen.push(b); return { choices: [{ finish_reason: 'stop', message: { content: '<think>reasoning</think>Clean local answer.' } }] }; }
+});
+module.exports = { ollama, lmstudio, zotero, seen };

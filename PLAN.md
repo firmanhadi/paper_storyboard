@@ -100,7 +100,7 @@ Press the **AI** button at the top. It always shows what the open paper uses, an
 
 | Choice | Where your text goes | You need |
 |---|---|---|
-| On this computer (default) | Nowhere | Ollama with a model. Qwen models work here too |
+| On this computer (default) | Nowhere | Ollama (`127.0.0.1:11434`) or LM Studio (`127.0.0.1:1234`). Qwen and Gemma models work here too |
 | Copy & paste (Claude subscription, claude.ai, …) | Only what you paste yourself | Claude Desktop app, claude.ai, or any chat subscription |
 | Claude API | Anthropic | An API key from platform.claude.com |
 | ChatGPT API | OpenAI | An API key from platform.openai.com |

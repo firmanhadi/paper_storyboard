@@ -5,7 +5,7 @@
 const http = require('node:http'), fs = require('node:fs/promises'), path = require('node:path'), os = require('node:os'), makeOnline = require('./online.js');
 
 const env = (k, d) => process.env[k] || d;
-const PORT = +env('STORYBOARD_PORT', 4870), OLLAMA = +env('STORYBOARD_OLLAMA_PORT', 11434), ZOTERO = +env('STORYBOARD_ZOTERO_PORT', 23119);
+const PORT = +env('STORYBOARD_PORT', 4870), OLLAMA = +env('STORYBOARD_OLLAMA_PORT', 11434), LMSTUDIO = +env('STORYBOARD_LMSTUDIO_PORT', 1234), ZOTERO = +env('STORYBOARD_ZOTERO_PORT', 23119);
 const DIR = env('STORYBOARD_DIR', path.join(os.homedir(), 'PaperStoryboard')), APP = path.join(__dirname, 'prototype');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2' };
 const FILES = new Set(['index.html', 'app.js', 'flow.js', 'sample.js', 'fonts/fonts.css', 'fonts/nunito.woff2', 'fonts/serif.woff2']);
@@ -23,18 +23,37 @@ const local = (port, method, url, body, signal) => new Promise((ok, no) => {
   q.on('error', no); q.end(data);
 });
 
-/* ---------- local AI (Ollama) ---------- */
+/* ---------- local AI (Ollama and LM Studio) ---------- */
 // Ollama can also list models that run on its servers. Those are never used.
 const remote = m => m.remote_host || m.remote_model || /[:-]cloud$/i.test(m.name);
-const model = async wanted => {
-  let r; try { r = await local(OLLAMA, 'GET', '/api/tags'); } catch { return { state: 'off' }; }
-  const names = (r.json?.models || []).filter(m => !remote(m)).map(m => m.name), want = process.env.STORYBOARD_MODEL;
-  const list = [];
+const ollamaModels = async want => {
+  let r; try { r = await local(OLLAMA, 'GET', '/api/tags'); } catch { return { on: false, list: [] }; }
+  const names = (r.json?.models || []).filter(m => !remote(m)).map(m => m.name), list = [];
   for (const name of want ? names.filter(n => n === want || n === want + ':latest') : names) {
     const s = await local(OLLAMA, 'POST', '/api/show', { model: name }), can = s.json?.capabilities || [];
-    if (!s.json?.remote_host && can.includes('completion')) list.push({ name, eyes: can.includes('vision') });
+    if (!s.json?.remote_host && can.includes('completion')) list.push({ name, eyes: can.includes('vision'), via: 'ollama' });
   }
-  const best = list.find(m => m.name === wanted) || list.find(m => m.eyes) || list[0];
+  return { on: true, list };
+};
+const lmStudioModels = async want => {
+  if (!LMSTUDIO) return { on: false, list: [] };
+  let r; try { r = await local(LMSTUDIO, 'GET', '/api/v0/models'); } catch { return { on: false, list: [] }; }
+  if (r.status !== 200 || !Array.isArray(r.json?.data)) {
+    try { r = await local(LMSTUDIO, 'GET', '/v1/models'); } catch { return { on: false, list: [] }; }
+    if (r.status !== 200 || !Array.isArray(r.json?.data)) return { on: false, list: [] };
+  }
+  const items = r.json.data.filter(m => m?.id && m.type !== 'embeddings' && (m.type || !/embed/i.test(m.id)));
+  const filtered = want ? items.filter(m => m.id === want) : items;
+  const list = filtered.map(m => ({ name: m.id, eyes: m.type === 'vlm' || (!m.type && /vl|vision/i.test(m.id)), via: 'lmstudio', loaded: m.state === 'loaded' }))
+    .sort((a, b) => Number(b.loaded) - Number(a.loaded));
+  return { on: true, list };
+};
+const model = async wanted => {
+  const want = process.env.STORYBOARD_MODEL;
+  const [ol, lm] = await Promise.all([ollamaModels(want), lmStudioModels(want)]);
+  if (!ol.on && !lm.on) return { state: 'off' };
+  const list = [...ol.list, ...lm.list];
+  const best = list.find(m => m.name === wanted) || list.find(m => m.loaded && m.eyes) || list.find(m => m.eyes) || list.find(m => m.loaded) || list[0];
   return best ? { state: 'on', ...best, all: list } : { state: 'none' };
 };
 const cleanImage = i => {
@@ -48,6 +67,16 @@ const ask = async (b, signal) => {
   if (b.who && b.who !== 'local') return online.ask({ ...b, images }, signal);
   const m = await model(b.model); if (m.state !== 'on') throw fail(503, 'model_' + m.state);
   if (images.length && !m.eyes) throw fail(422, 'no_eyes');
+  if (m.via === 'lmstudio') {
+    const content = images.length
+      ? [...images.map(i => ({ type: 'image_url', image_url: { url: `data:${typeof i === 'string' ? 'image/jpeg' : i.type};base64,${typeof i === 'string' ? i : i.data}` } })), { type: 'text', text: b.prompt }]
+      : b.prompt;
+    const sys = b.json ? 'Return only valid JSON matching the requested schema, with no markdown fences or commentary.' : 'Return only the requested text with no preamble, analysis, or markdown commentary.';
+    const r = await local(LMSTUDIO, 'POST', '/v1/chat/completions', { model: m.name, temperature: 0.2, messages: [{ role: 'system', content: sys }, { role: 'user', content }] }, signal);
+    const c = r.json?.choices?.[0];
+    if (r.status !== 200 || typeof c?.message?.content !== 'string') throw fail(502, 'model_error');
+    return { text: c.message.content.replace(/^<think>[\s\S]*?<\/think>\s*/i, ''), truncated: c.finish_reason === 'length' };
+  }
   const raw = images.map(i => typeof i === 'string' ? i : i.data);
   const r = await local(OLLAMA, 'POST', '/api/chat', { model: m.name, stream: false, think: false, ...(b.json && { format: 'json' }), options: { temperature: 0.2, num_ctx: 8192 }, messages: [{ role: 'user', content: b.prompt, ...(raw.length && { images: raw }) }] }, signal);
   if (r.status !== 200 || typeof r.json?.message?.content !== 'string') throw fail(502, 'model_error');

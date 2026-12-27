@@ -1,15 +1,15 @@
 // Run: node --test server.test.js     Ollama and Zotero are played by small stand-ins.
 const test = require('node:test'), assert = require('node:assert/strict'), http = require('node:http'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-const { ollama, zotero, seen } = require('./test-standins.js');
+const { ollama, lmstudio, zotero, seen } = require('./test-standins.js');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'storyboard-'));
 const vault = new Map(), out = []; let answer; // stand-ins for the Keychain and the internet
 const net = async (url, o) => { out.push({ url: String(url), headers: new Headers(o.headers), body: JSON.parse(o.body) }); const [status, body] = answer; return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'x-should-retry': 'false' } }); };
 let port, servers = [];
 const get = (p, o = {}) => new Promise((ok, no) => { const q = http.request({ host: '127.0.0.1', port, path: p, method: o.method || 'GET', headers: { host: `127.0.0.1:${port}`, 'x-storyboard': '1', ...o.headers } }, r => { let t = ''; r.on('data', b => t += b); r.on('end', () => { let j; try { j = JSON.parse(t); } catch {} ok({ status: r.statusCode, headers: r.headers, json: j, text: t }); }); }); q.on('error', no); q.end(o.body && JSON.stringify(o.body)); });
 test.before(async () => {
-  const o = await ollama(0), z = await zotero(0);
-  Object.assign(process.env, { STORYBOARD_OLLAMA_PORT: o.address().port, STORYBOARD_ZOTERO_PORT: z.address().port, STORYBOARD_DIR: dir });
-  const s = await require('./server.js').start(0, { net, keys: { set: async (w, k) => void vault.set(w, k), get: async w => vault.get(w) || '', remove: async w => void vault.delete(w) } }); port = s.address().port; servers = [o, z, s];
+  const o = await ollama(0), l = await lmstudio(0), z = await zotero(0);
+  Object.assign(process.env, { STORYBOARD_OLLAMA_PORT: o.address().port, STORYBOARD_LMSTUDIO_PORT: l.address().port, STORYBOARD_ZOTERO_PORT: z.address().port, STORYBOARD_DIR: dir });
+  const s = await require('./server.js').start(0, { net, keys: { set: async (w, k) => void vault.set(w, k), get: async w => vault.get(w) || '', remove: async w => void vault.delete(w) } }); port = s.address().port; servers = [o, l, z, s];
 });
 test.after(() => { servers.forEach(s => { s.closeAllConnections(); s.close(); }); fs.rmSync(dir, { recursive: true }); });
 
@@ -21,10 +21,12 @@ test('other websites and stray paths are refused', async () => {
   assert.equal((await get('/api/status', { headers: { 'x-storyboard': '' } })).status, 403);
   for (const p of ['/../server.js', '/server.js', '/%2e%2e/server.js', '/api/papers/..%2fx', '/api/papers/.ssh']) assert.ok((await get(p)).status >= 400, p);
 });
-test('a cloud model is never chosen', async () => {
-  const m = (await get('/api/status')).json.model; assert.equal(m.name, 'gemma4:12b'); assert.deepEqual(m.all.map(x => x.name), ['tiny:1b', 'gemma4:12b']);
+test('a cloud model is never chosen, and LM Studio local models work cleanly', async () => {
+  const m = (await get('/api/status')).json.model; assert.equal(m.name, 'gemma4:12b'); assert.deepEqual(m.all.map(x => x.name), ['tiny:1b', 'gemma4:12b', 'qwen3.5-14b']);
   const r = await get('/api/ask', { method: 'POST', body: { prompt: 'Hello', images: ['QUJD'], json: true } });
   assert.equal(r.status, 200); assert.equal(seen.at(-1).model, 'gemma4:12b'); assert.deepEqual(seen.at(-1).messages[0].images, ['QUJD']); assert.equal(seen.at(-1).format, 'json');
+  const lm = await get('/api/ask', { method: 'POST', body: { who: 'local', model: 'qwen3.5-14b', prompt: 'Rewrite this.' } });
+  assert.equal(lm.status, 200); assert.equal(lm.json.text, 'Clean local answer.'); assert.equal(seen.at(-1).model, 'qwen3.5-14b');
 });
 test('Zotero search, collections, groups and highlights', async () => {
   const [a] = (await get('/api/zotero?q=radar')).json; assert.equal(a.title, 'Radar & ground'); assert.equal(a.year, '2020'); assert.deepEqual(a.authors.map(x => x.last), ['Okoro', 'Lind']);

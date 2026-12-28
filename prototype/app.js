@@ -866,15 +866,23 @@ document.addEventListener('keydown', e => {
 
 /* ---------- drag and drop ---------- */
 let drag = null;
-const hot = el => { $$('.over,.before,.after').forEach(x => x.classList.remove('over', 'before', 'after')); return el; };
+const hot = el => { $$('.over,.before,.after').forEach(x => x.classList.remove('over', 'before', 'after', 'h')); return el; };
 document.addEventListener('dragstart', e => {
   const s = e.target.closest?.('[data-slip]'), c = e.target.closest?.('[data-card]'), el = s || c;
-  if (!el || deskId) return e.preventDefault();
+  if (!el || (deskId && !el.closest('#held'))) return e.preventDefault();
   drag = s ? { slip: s.dataset.slip } : { card: c.dataset.card };
   e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', ''); setTimeout(() => el.classList.add('drag'));
 });
+// A slip dropped on another slip takes the place before or after it: in the tray, on a card, or in the Desk list.
+const beside = e => {
+  const t = drag?.slip && e.target.closest?.('[data-slip]'); if (!t || (deskId && !t.closest('#held'))) return null;
+  if (t.dataset.slip === drag.slip) return { at: t.dataset.slip };
+  const r = t.getBoundingClientRect(), row = getComputedStyle(t.parentElement).display === 'flex', late = row ? e.clientX > r.left + r.width / 2 : e.clientY > r.top + r.height / 2;
+  t.classList.add(late ? 'after' : 'before'); t.classList.toggle('h', row); return { at: t.dataset.slip, late };
+};
 const over = e => {
-  const z = hot(e.target.closest?.('[data-drop]')); if (!drag || !z || (drag.card && z.dataset.drop === 'tray')) return null;
+  const z = hot(e.target.closest?.('[data-drop]')), b = beside(e); if (b && (z || deskId)) return { z, ...b };
+  if (!drag || !z || (drag.card && z.dataset.drop === 'tray')) return null;
   if (drag.card && z.dataset.drop === 'card') { const r = z.getBoundingClientRect(), late = e.clientX > r.left + r.width / 2; z.classList.add(late ? 'after' : 'before'); return { z, late }; }
   z.classList.add('over'); return { z };
 };
@@ -883,6 +891,12 @@ document.addEventListener('dragover', e => { if (over(e) || filesIn(e)) { e.prev
 document.addEventListener('drop', e => {
   if (!drag && filesIn(e)) { e.preventDefault(); const f = [...e.dataTransfer.files].find(f => f.type.startsWith('image/')); return void (f ? takePicture(f) : toast('Drop a picture here, or open project files from the File menu.')); }
   const o = over(e), d = drag; if (!o) return; e.preventDefault(); drag = null; hot();
+  if (o.at === d.slip) return;
+  if (o.at) {
+    const to = deskId || (o.z.dataset.drop === 'card' ? o.z.dataset.card : '');
+    commit(() => { place(d.slip, to); const a = to ? card(to).c.slips : S.tray; a.splice(a.indexOf(d.slip), 1); a.splice(a.indexOf(o.at) + (o.late ? 1 : 0), 0, d.slip); });
+    return refresh();
+  }
   const z = o.z, onCard = z.dataset.drop === 'card';
   if (d.slip) return commit(() => z.dataset.drop === 'tray' ? place(d.slip, '', 0) : place(d.slip, onCard ? z.dataset.card : newCard(z.dataset.sec).id));
   if (onCard && z.dataset.card === d.card) return draw();

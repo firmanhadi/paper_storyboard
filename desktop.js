@@ -1,26 +1,27 @@
-// The Mac app: a window around the same program that "Start storyboard.command" runs.
-const { app, BrowserWindow, Menu, shell, dialog } = require('electron');
+// The Mac and Windows app: a window around the same program that "Start storyboard.command" runs.
+const { app, BrowserWindow, Menu, shell, dialog, safeStorage } = require('electron');
 const path = require('node:path'), crypto = require('node:crypto');
 
 // A test folder for papers also gets its own settings, so that tests never touch real ones.
 if (process.env.STORYBOARD_DIR) app.setPath('userData', path.join(process.env.STORYBOARD_DIR, 'profile'));
 const LINKS = new Set(['ollama.com', 'lmstudio.ai', 'www.zotero.org', 'claude.ai', 'platform.claude.com', 'platform.openai.com', 'modelstudio.console.alibabacloud.com', 'platform.deepseek.com']);
 let win = null, home = '';
+const mac = process.platform === 'darwin';
 
 const openLink = url => { try { const u = new URL(url); if (u.protocol === 'https:' && LINKS.has(u.host)) shell.openExternal(u.href); } catch {} };
 const run = code => win?.webContents.executeJavaScript(code).catch(() => {});
 const press = act => run(`document.querySelector('dialog[open]') || document.querySelector('.menu [data-act="${act}"]').click()`);
 
 const menu = () => Menu.setApplicationMenu(Menu.buildFromTemplate([
-  { role: 'appMenu' },
+  ...(mac ? [{ role: 'appMenu' }] : []),
   { label: 'File', submenu: [
-    { label: 'New Paper', accelerator: 'Cmd+N', click: () => press('new') }, { label: 'My Papers…', accelerator: 'Cmd+O', click: () => press('papers') }, { label: 'Import Draft as Cards…', click: () => press('import-draft') },
-    { type: 'separator' }, { label: 'Open Project File…', click: () => press('open-file') }, { label: 'Save Project File…', accelerator: 'Cmd+Shift+S', click: () => press('save-file') }, { label: 'Save Text as Markdown…', accelerator: 'Cmd+E', click: () => press('save-md') }, { label: 'Save Quarto Draft (.qmd)…', click: () => press('save-qmd') }, { label: 'Save BibTeX (.bib)…', click: () => press('save-bib') },
-    { type: 'separator' }, { role: 'close' }] },
+    { label: 'New Paper', accelerator: 'CmdOrCtrl+N', click: () => press('new') }, { label: 'My Papers…', accelerator: 'CmdOrCtrl+O', click: () => press('papers') }, { label: 'Import Draft as Cards…', click: () => press('import-draft') },
+    { type: 'separator' }, { label: 'Open Project File…', click: () => press('open-file') }, { label: 'Save Project File…', accelerator: 'CmdOrCtrl+Shift+S', click: () => press('save-file') }, { label: 'Save Text as Markdown…', accelerator: 'CmdOrCtrl+E', click: () => press('save-md') }, { label: 'Save Quarto Draft (.qmd)…', click: () => press('save-qmd') }, { label: 'Save BibTeX (.bib)…', click: () => press('save-bib') },
+    { type: 'separator' }, { role: mac ? 'close' : 'quit' }] },
   { role: 'editMenu' },
   { label: 'View', submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }] },
   { role: 'windowMenu' },
-  { role: 'help', submenu: [{ label: 'Set Up AI and Zotero', click: () => press('setup') }] }
+  { role: 'help', submenu: [{ label: 'Set Up AI and Zotero', click: () => press('setup') }, ...(mac ? [] : [{ type: 'separator' }, { role: 'about' }])] }
 ]));
 
 const open = () => {
@@ -48,9 +49,11 @@ else {
     w.on('will-attach-webview', e => e.preventDefault());
   });
   app.whenReady().then(async () => {
-    // A new password for every start: other programs and other users of this Mac cannot read papers through the port.
+    // A new password for every start: other programs and other users of this computer cannot read papers through the port.
     const token = crypto.randomBytes(32).toString('hex'), { start } = require('./server.js');
-    let s; try { s = await start(4871, { token }); } catch (e) { if (e.code !== 'EADDRINUSE') throw e; s = await start(0, { token }); }
+    // Windows has no Keychain: keys are encrypted for the signed-in Windows user and kept with the app's settings.
+    const parts = { token, ...(process.platform === 'win32' && safeStorage.isEncryptionAvailable() && { keys: require('./online.js').sealed(path.join(app.getPath('userData'), 'keys.json'), { encrypt: k => safeStorage.encryptString(k), decrypt: b => safeStorage.decryptString(b) }) }) };
+    let s; try { s = await start(4871, parts); } catch (e) { if (e.code !== 'EADDRINUSE') throw e; s = await start(0, parts); }
     home = `http://127.0.0.1:${s.address().port}/`;
     const { session } = require('electron'), ses = session.defaultSession;
     ses.setPermissionRequestHandler((_, permission, ok) => ok(permission === 'clipboard-sanitized-write'));

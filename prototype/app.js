@@ -3,6 +3,7 @@
 const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)];
 const E = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const uid = () => Math.random().toString(36).slice(2, 9);
+const WINDOWS = /Windows/.test(navigator.userAgent);
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const words = t => (t.match(/\S+/g) || []).length;
 const icon = d => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -351,7 +352,7 @@ const prompt = w => {
 };
 const TROUBLE = { rate_limited: 'The service is busy, or your limit is reached. Try again in a minute.', no_key: 'No key is saved for this service. Press the AI button at the top to add one.', bad_key: 'The service did not accept your key. Check it with the AI button at the top. A Qwen key works only in its own region.', no_credit: 'Your account with this service has no credit left, or its limit is reached.',
   model_unknown: 'The service does not know this model, or your account cannot use it. Check the name with the AI button at the top.', refused: 'The service declined to answer this one.', no_internet: 'The service could not be reached. Check your internet connection.', sdk_missing: 'The Claude part is not installed. In the project folder, run: npm install',
-  odd_key: 'That does not look like a key. Copy it again, without spaces.', keychain: 'The key could not be saved in the macOS Keychain.', not_granted: 'Claude is not allowed on this page.', offline: 'The storyboard program is not running.', model_off: 'No local AI server is running. Open Ollama or LM Studio (Local Server), then try again.', model_none: 'Ollama / LM Studio is running, but has no chat model loaded on this computer.', no_eyes: 'The model on this computer cannot read pictures.',
+  odd_key: 'That does not look like a key. Copy it again, without spaces.', keychain: WINDOWS ? 'The key could not be saved. On Windows, keys are kept only by the installed Paper Storyboard app.' : 'The key could not be saved in the macOS Keychain.', not_granted: 'Claude is not allowed on this page.', offline: 'The storyboard program is not running.', model_off: 'No local AI server is running. Open Ollama or LM Studio (Local Server), then try again.', model_none: 'Ollama / LM Studio is running, but has no chat model loaded on this computer.', no_eyes: 'The model on this computer cannot read pictures.',
   zotero_off: 'Zotero is not running. Open Zotero, then try again.', zotero_locked: 'Zotero does not allow access yet. In Zotero, open Settings, Advanced, and tick “Allow other applications on this computer to communicate with Zotero”.', zotero_error: 'Zotero gave no usable answer.' };
 const trouble = e => has(TROUBLE, e?.code) ? TROUBLE[e.code] : ai + ' gave no usable answer. Try again.';
 const diffHTML = (before, after) => Flow.diff(before, after).map(d => d.type === 'del' ? `<del class="d-del">${E(d.text)}</del>` : d.type === 'add' ? `<ins class="d-add">${E(d.text)}</ins>` : E(d.text)).join('');
@@ -612,7 +613,7 @@ const aiBox = () => {
     : `<label><span>Model</span><input id="aimodel" list="aimodels" value="${E(pickAI.model || w.model)}" autocomplete="off" spellcheck="false"><datalist id="aimodels">${[w.model, ...w.others].map(x => `<option value="${x}">`).join('')}</datalist></label>
       ${k === 'qwen' ? `<label><span>Region of your key</span><select id="airegion">${Object.entries(REGIONS).map(([v, t]) => `<option value="${v}" ${v === pickAI.region ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}
       <label><span>API key from ${w.from}</span><input id="aikey" type="password" autocomplete="off" placeholder="${saved ? 'Saved. Paste a new one to replace it.' : 'Paste your key'}"></label>
-      <p class="hint">Get a key at ${link(w.keys)}. ${w.from} charges for each use; a ${w.name} chat subscription does not cover it. The key is kept in the macOS Keychain.</p>
+      <p class="hint">Get a key at ${link(w.keys)}. ${w.from} charges for each use; a ${w.name} chat subscription does not cover it. The key is kept ${WINDOWS ? 'encrypted for your Windows account' : 'in the macOS Keychain'}.</p>
       <p><b>What leaves this computer:</b> only the text or screenshot needed for the button you press, such as a slip, or a paragraph with its slips and the paragraph before it. Your saved papers and Zotero library are not sent.</p><p>${w.note}</p>
       <div class="end">${saved ? '<button class="btn line" data-act="ai-forget">Remove key</button>' : ''}<button class="btn line" data-act="ai-test">Test</button></div><p id="aisay" class="flag" role="status"></p>`)
     + `<div class="end"><button class="btn go" data-act="ai-use">${k === 'local' ? 'Keep this paper on this computer' : k === 'copy' ? 'Use copy & paste for this paper' : `Use ${w.name} for this paper`}</button></div>`;

@@ -1,4 +1,4 @@
-// Local edition of the paper storyboard. Run: node server.js   (or double-click "Start storyboard.command")
+// Local edition of the paper storyboard. Run: node server.js   (or double-click "Start storyboard.command"; on Windows "Start storyboard.cmd")
 // This file talks only to this computer (127.0.0.1), and the page is served with a policy that forbids the browser
 // from contacting anything else. The one way to the internet is online.js, used only for a paper whose author chose
 // Claude, ChatGPT or online Qwen for it. A request that does not name one of them stays on this computer.
@@ -206,7 +206,8 @@ const start = (port, parts) => new Promise((ok, no) => { if (parts) online = mak
 module.exports = { start };
 
 if (require.main === module) {
-  const show = u => process.argv.includes('--open') && require('node:child_process').spawn('open', [u], { stdio: 'ignore' });
+  const opener = { darwin: ['open', []], win32: ['cmd', ['/c', 'start', '""']] }[process.platform] || ['xdg-open', []];
+  const show = u => process.argv.includes('--open') && require('node:child_process').spawn(opener[0], [...opener[1], u], { stdio: 'ignore' }).on('error', () => {});
   const u = `http://127.0.0.1:${PORT}/`;
   start(PORT).then(() => { console.log(`Paper storyboard: ${u}\nPapers are saved in ${DIR}\nLeave this window open while you write. Close it to stop.`); show(u); })
     .catch(e => { if (e.code === 'EADDRINUSE') { console.log(`Already running at ${u}`); show(u); } else { console.error(e.message); process.exit(1); } });

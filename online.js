@@ -1,13 +1,13 @@
 // Online AI services, used only for a paper whose author chose one of them.
 // This file holds the only code in the storyboard that can reach the internet, and it can reach only these hosts.
-const { execFile } = require('node:child_process');
+const { execFile } = require('node:child_process'), fs = require('node:fs'), path = require('node:path');
 const HOSTS = new Set(['api.anthropic.com', 'api.openai.com', 'dashscope-intl.aliyuncs.com', 'dashscope.aliyuncs.com', 'cn-hongkong.dashscope.aliyuncs.com', 'api.deepseek.com']);
 // Alibaba Cloud keys work only in the region where they were made.
 const QWEN = { singapore: 'dashscope-intl.aliyuncs.com', beijing: 'dashscope.aliyuncs.com', hongkong: 'cn-hongkong.dashscope.aliyuncs.com' };
 const WHO = ['claude', 'openai', 'qwen', 'deepseek'];
 const fail = (status, code) => Object.assign(new Error(code), { status, code });
 
-/* ---------- keys: in the macOS Keychain, never in a file and never sent back to the page ---------- */
+/* ---------- keys: in the macOS Keychain, or on Windows in a file only the signed-in user can decrypt; never sent back to the page ---------- */
 const SERVICE = 'Paper storyboard';
 const security = (args, input) => new Promise((ok, no) => { const p = execFile('/usr/bin/security', args, (e, out) => e ? no(e) : ok(out)); p.stdin.on('error', () => {}); p.stdin.end(input); });
 const keychain = {
@@ -17,7 +17,20 @@ const keychain = {
   remove: async who => { try { await security(['delete-generic-password', '-s', SERVICE, '-a', who]); } catch {} }
 };
 
-module.exports = ({ keys = keychain, net = (...a) => fetch(...a) } = {}) => {
+// Windows: the app hands in the encryption that Windows ties to the signed-in user. Only the encrypted form reaches the file.
+const sealed = (file, { encrypt, decrypt }) => {
+  const read = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return {}; } };
+  const write = o => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file + '.new', JSON.stringify(o), { mode: 0o600 }); fs.renameSync(file + '.new', file); };
+  return {
+    set: async (who, key) => write({ ...read(), [who]: encrypt(key).toString('base64') }),
+    get: async who => { try { return decrypt(Buffer.from(read()[who], 'base64')); } catch { return ''; } },
+    remove: async who => { const o = read(); delete o[who]; write(o); }
+  };
+};
+// Without the Mac Keychain or the app's encryption there is nowhere safe for a key, so none is kept.
+const nowhere = { set: async () => { throw fail(500, 'keychain'); }, get: async () => '', remove: async () => {} };
+
+module.exports = ({ keys = process.platform === 'darwin' ? keychain : nowhere, net = (...a) => fetch(...a) } = {}) => {
   const out = (url, o = {}) => {
     const u = new URL(typeof url === 'string' ? url : url.url || String(url));
     if (u.protocol !== 'https:' || !HOSTS.has(u.host)) throw fail(500, 'host_refused');
@@ -88,4 +101,4 @@ module.exports = ({ keys = keychain, net = (...a) => fetch(...a) } = {}) => {
     }
   };
 };
-module.exports.keychain = keychain;
+module.exports.keychain = keychain; module.exports.sealed = sealed;

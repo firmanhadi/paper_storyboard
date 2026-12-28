@@ -1,0 +1,38 @@
+name: Test
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
+  windows-installer:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run app
+        env:
+          OUT_DIR: ${{ github.workspace }}/out
+          BUILD_DIR: ${{ runner.temp }}/paper-storyboard-build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Paper-Storyboard-Windows
+          path: out/*.exe
+          if-no-files-found: error

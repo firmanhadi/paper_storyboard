@@ -1,6 +1,6 @@
 # Paper Storyboard
 
-A local-first macOS app for **constructing the draft of a scientific paper** the way you once did with print-outs and scissors: **Cut, Arrange, Join, Read**.
+A local-first app for macOS (Windows in preview) for **constructing the draft of a scientific paper** the way you once did with print-outs and scissors: **Cut, Arrange, Join, Read**.
 
 Each card is one paragraph. Each slip is a piece of evidence (source, result, idea, or analysis). The board makes the transitions (*bridges*) between sentences and paragraphs visible so you can repair them before moving your draft into **Quarto** for reproducible code, figures, and final publication rendering.
 
@@ -15,6 +15,12 @@ Grab the latest installer from [Releases](https://github.com/firmanhadi/paper_st
 Because this release is not yet Apple-notarized, macOS Gatekeeper may block it on first launch:
 1. Drag **Paper Storyboard** into **Applications**.
 2. Try opening it once, then go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway**.
+
+## Windows (preview)
+
+There is no Windows download in Releases yet. An unsigned 64-bit installer can be built with `npm run app -- win` (or `npm run app` on a Windows PC), and each push builds one as the **Paper-Storyboard-Windows** artifact under [Actions](https://github.com/firmanhadi/paper_storyboard/actions). Because it is not signed, Windows SmartScreen shows "Windows protected your PC" on first run: click **More info**, then **Run anyway**.
+
+Without the app, install [Node.js](https://nodejs.org/) and double-click `Start storyboard.cmd`; online AI keys can only be saved in the installed app.
 
 ## Key Features
 
@@ -37,7 +43,7 @@ Unpublished data stays on your computer by default. Every new paper starts local
 |---|---|---|
 | **On this computer (default)** | Nowhere | [Ollama](https://ollama.com/) (`127.0.0.1:11434`) or [LM Studio](https://lmstudio.ai/) (`127.0.0.1:1234`) — cloud Ollama models are skipped |
 | **Copy & paste (Claude subscription, claude.ai, …)** | Only what you paste yourself | Claude Desktop app, `claude.ai`, or any chat subscription — paste replies back for inline word diffs and number/citation drift checks |
-| **Claude API / ChatGPT API / Qwen API / DeepSeek Flash** | Selected provider only | Your own API key (stored in macOS Keychain, never saved in files) |
+| **Claude API / ChatGPT API / Qwen API / DeepSeek Flash** | Selected provider only | Your own API key (macOS: stored in the Keychain, never in a file; Windows: encrypted for your Windows account) |
 
 AI always proposes and never auto-edits your paragraph; grammar and bridge suggestions include an inline word-level diff and number/citation drift warnings.
 
@@ -50,6 +56,7 @@ npm install
 npm test          # Run unit and integration tests
 npm start         # Run local server and open in browser
 npm run app       # Build arm64 and x64 .dmg installers into ~/Downloads
+npm run app -- win  # Build the unsigned Windows x64 installer (.exe)
 ```
 
 See [PLAN.md](PLAN.md) for architecture notes, security model, and design principles.

@@ -4,12 +4,13 @@ A local-first app for macOS (Windows in preview) for **constructing the draft of
 
 Each card is one paragraph. Each slip is a piece of evidence (source, result, idea, or analysis). The board makes the transitions (*bridges*) between sentences and paragraphs visible so you can repair them before moving your draft into **Quarto** for reproducible code, figures, and final publication rendering.
 
-## Download (macOS)
+## Download
 
 Grab the latest installer from [Releases](https://github.com/firmanhadi/paper_storyboard/releases):
 
-- **Apple Silicon (M1/M2/M3/M4):** `Paper-Storyboard-0.3.1-arm64.dmg`
-- **Intel Mac:** `Paper-Storyboard-0.3.1-x64.dmg`
+- **Apple Silicon (M1/M2/M3/M4):** `Paper-Storyboard-0.4.0-arm64.dmg`
+- **Intel Mac:** `Paper-Storyboard-0.4.0-x64.dmg`
+- **Windows 10/11, 64-bit (preview):** `Paper-Storyboard-Setup-0.4.0-x64.exe`
 
 ### First-time opening on macOS
 Because this release is not yet Apple-notarized, macOS Gatekeeper may block it on first launch:
@@ -18,7 +19,7 @@ Because this release is not yet Apple-notarized, macOS Gatekeeper may block it o
 
 ## Windows (preview)
 
-There is no Windows download in Releases yet. An unsigned 64-bit installer can be built with `npm run app -- win` (or `npm run app` on a Windows PC), and each push builds one as the **Paper-Storyboard-Windows** artifact under [Actions](https://github.com/firmanhadi/paper_storyboard/actions). Because it is not signed, Windows SmartScreen shows "Windows protected your PC" on first run: click **More info**, then **Run anyway**.
+The Windows installer is new and has had little testing on real PCs; please report problems. Because it is not signed, Windows SmartScreen shows "Windows protected your PC" on first run: click **More info**, then **Run anyway**.
 
 Without the app, install [Node.js](https://nodejs.org/) and double-click `Start storyboard.cmd`; online AI keys can only be saved in the installed app.
 

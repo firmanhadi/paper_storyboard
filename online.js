@@ -1,10 +1,20 @@
-// Online AI services, used only for a paper whose author chose one of them.
-// This file holds the only code in the storyboard that can reach the internet, and it can reach only these hosts.
-const { execFile } = require('node:child_process'), fs = require('node:fs'), path = require('node:path');
+// This file holds the only code in the storyboard that can reach the internet. It is used for two things:
+// 1. an online AI service, only for a paper whose author chose one of them (HOSTS);
+// 2. looking up a published paper by its DOI and collecting its open-access PDF, only when the author asks (PAPERS,
+//    and then the address of the PDF itself). doi.js says what is asked; only a DOI or a printed reference is sent.
+const { execFile } = require('node:child_process'), fs = require('node:fs'), path = require('node:path'), dns = require('node:dns/promises'), { isIP, isIPv4 } = require('node:net'), makeDoi = require('./doi.js');
 const HOSTS = new Set(['api.anthropic.com', 'api.openai.com', 'dashscope-intl.aliyuncs.com', 'dashscope.aliyuncs.com', 'cn-hongkong.dashscope.aliyuncs.com', 'api.deepseek.com']);
 // Alibaba Cloud keys work only in the region where they were made.
 const QWEN = { singapore: 'dashscope-intl.aliyuncs.com', beijing: 'dashscope.aliyuncs.com', hongkong: 'cn-hongkong.dashscope.aliyuncs.com' };
 const WHO = ['claude', 'openai', 'qwen', 'deepseek'];
+const PAPERS = new Set(['api.crossref.org', 'api.datacite.org', 'api.openalex.org', 'www.ebi.ac.uk']);
+const AGENT = 'PaperStoryboard (desktop writing tool; looks up one DOI at a time)'; // says what is asking, and nothing about who
+const MAX_PDF = 80e6, MAX_PAGE = 600e3;
+// A PDF may sit on any publisher's or repository's server, but never on this computer or the network around it.
+const inside = a => {
+  if (isIPv4(a)) { const [x, y] = a.split('.').map(Number); return x === 0 || x === 10 || x === 127 || x >= 224 || (x === 100 && y >= 64 && y < 128) || (x === 169 && y === 254) || (x === 172 && y >= 16 && y < 32) || (x === 192 && (y === 168 || y === 0)) || (x === 198 && (y === 18 || y === 19)); }
+  const s = a.toLowerCase(); return s === '::' || s === '::1' || /^f[cd]|^fe[89ab]|^::ffff:|^64:ff9b:/.test(s);
+};
 const fail = (status, code) => Object.assign(new Error(code), { status, code });
 
 /* ---------- keys: in the macOS Keychain, or on Windows in a file only the signed-in user can decrypt; never sent back to the page ---------- */
@@ -30,7 +40,7 @@ const sealed = (file, { encrypt, decrypt }) => {
 // Without the Mac Keychain or the app's encryption there is nowhere safe for a key, so none is kept.
 const nowhere = { set: async () => { throw fail(500, 'keychain'); }, get: async () => '', remove: async () => {} };
 
-module.exports = ({ keys = process.platform === 'darwin' ? keychain : nowhere, net = (...a) => fetch(...a) } = {}) => {
+module.exports = ({ keys = process.platform === 'darwin' ? keychain : nowhere, net = (...a) => fetch(...a), lookup = h => dns.lookup(h, { all: true }) } = {}) => {
   const out = (url, o = {}) => {
     const u = new URL(typeof url === 'string' ? url : url.url || String(url));
     if (u.protocol !== 'https:' || !HOSTS.has(u.host)) throw fail(500, 'host_refused');
@@ -85,7 +95,50 @@ module.exports = ({ keys = process.platform === 'darwin' ? keychain : nowhere, n
     const c = r?.choices?.[0]; return { text: typeof c?.message?.content === 'string' ? c.message.content : '', truncated: c?.finish_reason === 'length' };
   };
 
+  /* ---------- published papers: metadata by DOI, and the open-access PDF ---------- */
+  const json = async (url, signal) => {
+    const u = new URL(url); if (u.protocol !== 'https:' || !PAPERS.has(u.host)) throw fail(500, 'host_refused');
+    let r; try { r = await net(u.href, { signal: AbortSignal.any([signal, AbortSignal.timeout(40000)].filter(Boolean)), redirect: 'error', headers: { Accept: 'application/json', 'User-Agent': AGENT } }); }
+    catch (e) { throw signal?.aborted ? e : fail(503, 'no_internet'); }
+    if (!r.ok) { r.body?.cancel().catch(() => {}); return null; }
+    return r.json().catch(() => null);
+  };
+  const isPublic = async host => {
+    if (isIP(host) || host.startsWith('[') || !host.includes('.') || /\.(local|localhost|internal|lan|home|arpa)$/i.test(host)) return false;
+    try { const all = await lookup(host); return all.length > 0 && !all.some(a => inside(a.address)); } catch { return false; }
+  };
+  const kindOf = (b, type) => b.subarray(0, 1024).includes('%PDF-') ? 'pdf' : /html|xml/i.test(type || '') || /^\s*</.test(b.subarray(0, 200).toString('latin1')) ? 'page' : 'other';
+  // Fetches one address and follows its redirects by hand, so that every hop is checked: https on the usual port, a public
+  // server, no sign-in. Returns a PDF, or a web page to look for the PDF's address in, or nothing. Cookies are not kept.
+  // (A server could still change its address between the check and the request; https on port 443 keeps that harmless.)
+  const grab = async (url, signal, hops = 0) => {
+    let u; try { u = new URL(url); } catch { return null; }
+    if (u.protocol === 'http:') u.protocol = 'https:';
+    if (hops > 6 || u.protocol !== 'https:' || u.username || u.password || u.port || !(await isPublic(u.hostname))) return null;
+    const ctl = new AbortController(), off = () => ctl.abort(); let timer = setTimeout(off, 25000); signal?.addEventListener('abort', off, { once: true });
+    try {
+      if (signal?.aborted) throw new Error('stopped');
+      const r = await net(u.href, { signal: ctl.signal, redirect: 'manual', headers: { Accept: 'application/pdf,text/html;q=0.9,*/*;q=0.5', 'User-Agent': AGENT } });
+      if (r.status >= 300 && r.status < 400) {
+        const to = r.headers.get('location'); r.body?.cancel().catch(() => {}); if (!to) return null;
+        let next; try { next = new URL(to, u).href; } catch { return null; } return await grab(next, signal, hops + 1);
+      }
+      if (!r.ok || !r.body) { r.body?.cancel().catch(() => {}); return null; }
+      clearTimeout(timer); timer = setTimeout(off, 240000); // a large PDF on a slow line
+      const bits = [], type = r.headers.get('content-type'); let n = 0, kind = '';
+      for await (const b of r.body) {
+        bits.push(Buffer.from(b)); n += b.length;
+        if (!kind && n >= 1024) kind = kindOf(Buffer.concat(bits), type);
+        if (kind === 'other' || n > (kind === 'page' ? MAX_PAGE : MAX_PDF)) break;
+      }
+      const all = Buffer.concat(bits); kind ||= kindOf(all, type);
+      return kind === 'pdf' && n <= MAX_PDF ? { pdf: all, url: u.href } : kind === 'page' ? { html: all.toString('utf8'), url: u.href } : null;
+    } catch (e) { if (signal?.aborted) throw e; return null; }
+    finally { clearTimeout(timer); signal?.removeEventListener('abort', off); }
+  };
+
   return {
+    paper: makeDoi({ json, grab }),
     has: async () => Object.fromEntries(await Promise.all(WHO.map(async w => [w, !!(await keys.get(w))]))),
     setKey: async (who, key) => {
       if (!WHO.includes(who)) throw fail(400, 'bad_request');

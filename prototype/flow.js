@@ -165,11 +165,23 @@ const Flow = (() => {
     return r;
   };
 
+  // Numbered citations: [3], [2, 5], [4–6].
+  const BRACKET = /\[(\d{1,3}(?:\s*[-–—,;]\s*\d{1,3})*)\]/g;
+  const bracketNums = t => {
+    const out = [];
+    for (const m of String(t).matchAll(BRACKET)) for (const part of m[1].split(/\s*[,;]\s*/)) {
+      const [a, b] = part.split(/\s*[-–—]\s*/).map(Number);
+      if (b > a && b - a < 80) for (let i = a; i <= b; i++) out.push(i); else out.push(a);
+    }
+    return uniq(out).filter(n => n > 0);
+  };
+
   // Numbers that carry meaning: citations, years, figure numbers, Quarto cross-refs/citekeys and names like Sentinel-1 are left out.
   const numbers = t => {
     const s = String(t).replace(/−/g, '-')
       .replace(/\([^()]*\b(19|20)\d\d[a-z]?\b[^()]*\)/g, m => /\p{Lu}/u.test(m) ? ' ' : m)
       .replace(/\[@[^\]]+\]/g, ' ')
+      .replace(BRACKET, ' ')
       .replace(/@(?:fig|tbl|eq|sec|lst)-[\w-]+/gi, ' ')
       .replace(/@[a-zA-Z][\w:-]*\d[\w:-]*/g, ' ')
       .replace(/\b(fig(ure)?s?|tables?|gambar|gbr|tabel|persamaan|eqs?|equations?|sections?|bagian|step|chapter|bab)\.?\s*\d+/gi, ' ');
@@ -201,7 +213,8 @@ const Flow = (() => {
   };
   // Checks whether a citation (e.g. "Park 2020", "Okoro and Lind 2020", or Quarto "@park2020...") appears in draft without false-matching common words like "park".
   const cited = (draft, cite) => {
-    const who = surname(cite), text = String(draft || '');
+    const who = surname(cite), text = String(draft || ''), num = String(cite || '').trim().match(/^\[(\d{1,3})\]$/);
+    if (num) return bracketNums(text).includes(+num[1]);
     if (!who) return false;
     const yr = (String(cite).match(/\b(1[5-9]|20)\d\d\b/) || [''])[0], name = escRe(who);
     const keyStem = escRe(who.replace(/[^\p{L}\p{N}]/gu, ''));
@@ -252,7 +265,7 @@ const Flow = (() => {
       if (loose.length) out.push({ type: 'Number', note: `${loose.join(', ')} ${loose.length > 1 ? 'are' : 'is'} in the text but on no slip in this card.` });
     }
     for (const s of slips.filter(s => s.kind === 'source')) {
-      const who = surname(s.cite), o = overlap(draft, s.text);
+      const who = surname(s.cite), o = s.own ? '' : overlap(draft, s.text);
       if (who && !cited(draft, s.cite)) out.push({ type: 'Citation', note: `${s.cite} is on this card but is not cited.` });
       if (o) out.push({ type: 'Too close', note: `“${o}” is word for word from ${s.cite || 'a source'}. Quote it or rewrite it.` });
     }
@@ -309,34 +322,188 @@ const Flow = (() => {
     if (/\b(conclusion|kesimpulan|simpulan)/.test(s)) return 'end';
     return '';
   };
+  const REF_SEC = /^(references?(?: cited)?|reference list|bibliography|works cited|literature cited|daftar pustaka|pustaka|referensi|daftar referensi|daftar rujukan|rujukan)$/i;
+  const NAME = "(?:(?:de|del|della|der|di|du|la|le|van|von|al|el|bin|binti)\\s+)*\\p{Lu}[\\p{L}'’-]+";
+  const YEAR = '(?:1[5-9]|20)\\d\\d[a-z]?';
+  const YEAR_RE = new RegExp(`\\b${YEAR}\\b`);
+  // A heading without its number or final colon: "2.1 Study area:" is "Study area".
+  const bare = h => h.replace(/^(?:\d+(?:\.\d+)*\.?|[IVXLC]+\.)\s+/, '').replace(/[:.]\s*$/, '').trim();
+  const entryStart = l => /^(?:\[\d{1,3}\]|\d{1,3}[.)])\s/.test(l);
   const parseDraft = text => {
-    const blocks = String(text || '').replace(/\r\n?/g, '\n').trim().split(/\n\s*\n+/).map(b => b.trim()).filter(Boolean);
-    let title = '';
-    const sections = [];
+    const blocks = String(text || '').replace(/\r\n?/g, '\n').trim().split(/\n\s*\n+/).map(b => b.split('\n').map(l => l.trim()).filter(Boolean)).filter(b => b.length);
+    let title = '', inRefs = false;
+    const sections = [], refs = [];
     const cur = name => { if (!sections.length || name) sections.push({ name: name || 'Draft', cards: [] }); return sections.at(-1); };
     const addCard = (sec, draft) => sec.cards.push({ draft, move: guessMove(sec.name) });
-    for (const raw of blocks) {
-      const lines = raw.split('\n').map(l => l.trim()).filter(Boolean);
-      if (lines.length === 1) {
-        const h1 = lines[0].match(/^#\s+(.+)$/);
-        if (h1 && !title && !sections.length) { title = h1[1].trim(); continue; }
-        const h2 = lines[0].match(/^#{2,6}\s+(.+)$/);
-        if (h2) { cur(h2[1].trim()); continue; }
-        if (STD_SEC.test(lines[0])) { cur(lines[0]); continue; }
+    // One reference per line, or per numbered item. A line that only continues the one before is joined to it.
+    const addRefs = lines => {
+      const numbered = lines.some(entryStart); let e = '';
+      for (const l of lines) {
+        if (e && (numbered ? entryStart(l) : YEAR_RE.test(e) && /^(?:\p{Lu}|(?:de|van|von|al)[ -])/u.test(l))) { refs.push(e); e = l; }
+        else e = e ? e + ' ' + l : l;
       }
-      // Handle a heading directly above a paragraph with a single newline
-      const firstH = lines[0].match(/^#{1,6}\s+(.+)$/);
-      if (lines.length > 1 && (firstH || STD_SEC.test(lines[0]))) {
-        const rest = lines.slice(1).join(' ').replace(/\s+/g, ' ').trim();
-        if (firstH && lines[0].startsWith('# ') && !title && !sections.length) { title = firstH[1].trim(); addCard(cur(), rest); }
-        else { addCard(cur((firstH ? firstH[1] : lines[0]).trim()), rest); }
-        continue;
+      if (e) refs.push(e);
+    };
+    for (const lines of blocks) {
+      const md = lines[0].match(/^(#{1,6})\s+(.+)$/), plain = !md && (STD_SEC.test(bare(lines[0])) || REF_SEC.test(bare(lines[0])));
+      const rest = lines.slice(md || plain ? 1 : 0);
+      if (md || plain) {
+        const name = md ? bare(md[2]) || md[2].trim() : bare(lines[0]);
+        if (md && md[1] === '#' && !title && !sections.length && !REF_SEC.test(name)) title = md[2].trim();
+        else { inRefs = REF_SEC.test(name); if (!inRefs) cur(name); }
       }
-      addCard(cur(), lines.join(' ').replace(/\s+/g, ' ').trim());
+      if (!rest.length) continue;
+      if (inRefs) addRefs(rest); else addCard(cur(), rest.join(' ').replace(/\s+/g, ' ').trim());
     }
-    return { title, sections: sections.filter(s => s.cards.length) };
+    return { title, sections: sections.filter(s => s.cards.length), refs };
   };
 
-  return { sentences, words, terms, carried, kin, join, seam, numbers, overlap, cited, checks, drift, diff, parseDraft };
+  /* ---------- taking an existing draft apart: which sources and results each paragraph was built from ---------- */
+  const DOI_RE = /\b10\.\d{4,9}\/[^\s"<>]+/g;
+  const dois = text => uniq((String(text || '').match(DOI_RE) || []).map(d => {
+    d = d.replace(/&amp;/g, '&');
+    for (;;) { // punctuation that belongs to the sentence, not to the DOI
+      const c = d.at(-1), n = x => d.split(x).length - 1;
+      if (/[.,;:'’”]/.test(c) || (c === ')' && n(')') > n('(')) || (c === ']' && n(']') > n('[')) || (c === '}' && n('}') > n('{'))) d = d.slice(0, -1); else break;
+    }
+    return d.toLowerCase();
+  }).filter(d => d.length > 8));
+
+  // Capitalised words that open a sentence or a date and are not authors.
+  const NOT_NAMES = new Set(`january february march april may june july august september october november december januari februari maret mei juni juli agustus oktober desember
+    see around circa early late mid year tahun pada sejak hingga sampai period periode version versi vol copyright recently later earlier similarly previously notably indeed
+    spring summer autumn fall winter equation eq persamaan section bagian chapter bab appendix lampiran supplementary`.split(/\s+/));
+  const notName = n => { const w = n.toLowerCase(); return STOP.has(w) || STOP_ID.has(w) || NOT_NAMES.has(w); };
+  const AUTH = `${NAME}(?:(?:,\\s+${NAME})+,\\s+(?:and|dan|&)\\s+${NAME}|\\s+(?:and|dan|&)\\s+${NAME}|,?\\s+(?:et al|dkk)\\.?)?`;
+  const IN_PAREN = new RegExp(`(${AUTH}),?\\s+(${YEAR}(?:\\s*,\\s*${YEAR})*)`, 'gu');
+  const IN_TEXT = new RegExp(`(${AUTH})\\s+\\((${YEAR}(?:\\s*[,;]\\s*${YEAR})*)`, 'gu');
+  const QUARTO = /(?<![\w.])@((?!fig-|tbl-|eq-|sec-|lst-)[a-zA-Z][\w:-]*\d[\w:-]*)/gi;
+  // Every citation in a piece of text: (Okoro and Lind, 2020), Park et al. (2019), [3], [4–6], [@key].
+  const citesIn = text => {
+    const t = String(text || ''), out = new Map();
+    const add = (m, years) => {
+      const local = /\s(?:dan|dkk)\b/.test(m), etal = /\s(?:et al|dkk)\.?$/.test(m);
+      let names = m.replace(/,?\s+(?:et al|dkk)\.?$/, '').split(/\s*,\s*|\s+(?:and|dan|&)\s+/).map(n => n.trim().replace(/['’]s$/, '')).filter(Boolean);
+      while (names.length > 1 && notName(names[0])) names.shift();
+      if (!names.length || notName(names[0])) return;
+      const who = names.length > 2 || etal ? `${names[0]} ${local ? 'dkk.' : 'et al.'}` : names.join(local ? ' dan ' : ' and ');
+      for (const year of years.split(/\s*[,;]\s*/)) { const label = `${who} ${year}`; if (!out.has(label)) out.set(label, { label, who: names[0], year }); }
+    };
+    for (const g of t.matchAll(/\(([^()]*)\)/g)) for (const item of g[1].split(';')) for (const m of item.matchAll(IN_PAREN)) add(m[1], m[2]);
+    for (const m of t.matchAll(IN_TEXT)) add(m[1], m[2]);
+    for (const n of bracketNums(t)) out.set(`[${n}]`, { label: `[${n}]`, n });
+    for (const m of t.matchAll(QUARTO)) out.set('@' + m[1], { label: '@' + m[1], key: m[1] });
+    return [...out.values()];
+  };
+
+  const refOf = (raw, i) => {
+    const m = raw.match(/^(?:\[(\d{1,3})\]|(\d{1,3})[.)])\s+/), body = m ? raw.slice(m[0].length) : raw, doi = dois(body)[0] || '';
+    const plain = body.replace(/https?:\/\/\S+/g, ' ').replace(DOI_RE, ' ');
+    const who = (plain.match(new RegExp(NAME, 'u')) || [''])[0].replace(/['’]s$/, '');
+    const paren = plain.match(new RegExp(`\\((${YEAR})\\)`)), yrs = plain.match(new RegExp(`\\b${YEAR}\\b`, 'g')) || [];
+    return { raw: body, n: m ? +(m[1] || m[2]) : i + 1, doi, who, year: (paren ? paren[1] : m ? yrs.at(-1) : yrs[0]) || '' };
+  };
+  const lastWord = w => String(w || '').toLowerCase().split(/\s+/).at(-1);
+  // The entry of the reference list that a citation points to: same first author and year, or same number.
+  const entryFor = (c, refs) => {
+    if (c.n) return refs.find(r => r.n === c.n);
+    if (!c.who) return undefined;
+    const yr = c.year.slice(0, 4), who = lastWord(c.who), has = (r, y) => new RegExp(`\\b${y}\\b`).test(r.raw);
+    const mine = refs.filter(r => lastWord(r.who) === who);
+    return mine.find(r => has(r, c.year)) || mine.find(r => has(r, yr))
+      || refs.find(r => has(r, yr) && new RegExp(`(?<![\\p{L}])${escRe(c.who)}(?![\\p{L}])`, 'iu').test(r.raw.split(new RegExp(`\\b${yr}`))[0]));
+  };
+
+  const ID_MARK = new Set('yang dan dengan untuk pada dari ini itu adalah dalam tidak oleh sebagai atau tersebut karena di ke juga telah akan dapat lebih secara belum sudah'.split(' '));
+  const EN_MARK = new Set('the of and is in to that with for was are this by from a an as on at be were has have which it we'.split(' '));
+  const guessLang = t => { let id = 0, en = 0; for (const w of words(t).slice(0, 4000)) { if (ID_MARK.has(w)) id++; else if (EN_MARK.has(w)) en++; } return id > en ? 'id' : 'en'; };
+
+  const FIGURE = /\b(?:fig(?:ure)?s?\.?|tables?|gambar|gbr\.?|tabel)\s*\d+/i;
+  const AIM = /\b(this (study|paper|work|article|research)|in this (study|paper|work|article)|we (aim|propose|present|investigate|examine|develop|ask)|the (aim|objective|purpose|goal) of|penelitian ini|studi ini|makalah ini|artikel ini|kajian ini|tujuan (penelitian|studi|kajian))\b/i;
+  const GAP = /\b(few|little|no (study|studies|research|attention|work)|not (yet )?been|remains? (unclear|unknown|limited|poorly|unexplored)|lack(s|ing)?|rarely|scarce|unclear|unknown|gap|belum (ada|banyak|pernah|diketahui|dikaji|diteliti)|masih (terbatas|jarang|sedikit|minim)|jarang|kesenjangan)\b/i;
+  const LIMIT = /\b(limitations?|cannot (show|tell|resolve|distinguish)|could not|caveat|keterbatasan|tidak dapat (menunjukkan|membedakan))\b/i;
+  const OPENS = [
+    ['but', /^(however|nevertheless|nonetheless|in contrast|by contrast|on the other hand|yet|but|even so|instead|still|namun|akan tetapi|tetapi|meskipun demikian|walaupun demikian|sebaliknya|di sisi lain)\b/i],
+    ['so', /^(therefore|thus|hence|consequently|as a result|for this reason|because of this|oleh karena itu|oleh sebab itu|dengan demikian|akibatnya|karena itu|sebab itu)\b/i],
+    ['add', /^(moreover|furthermore|in addition|additionally|similarly|likewise|also|selain itu|di samping itu|lebih lanjut|demikian pula|serupa dengan itu)\b/i],
+    ['eg', /^(for example|for instance|sebagai contoh|misalnya|contohnya)\b/i],
+    ['then', /^(then|next|finally|meanwhile|selanjutnya|kemudian|sementara itu|akhirnya)\b/i],
+    ['wide', /^(overall|together|taken together|more broadly|in sum|secara keseluruhan|secara umum|secara lebih luas)\b/i]
+  ];
+  // A guess at the job of a paragraph, from its section and its wording. The author can change it.
+  const jobOf = (sec, i, draft, nCites, was) => {
+    const s = String(sec || '').toLowerCase();
+    if (/\b(introduction|pendahuluan|background|latar belakang)\b/.test(s)) return AIM.test(draft) ? 'aim' : GAP.test(draft) && i ? 'gap' : !i ? 'why' : nCites > 1 ? 'known' : '';
+    if (/\b(discussion|pembahasan)\b/.test(s) && !/\b(result|hasil)/.test(s)) return LIMIT.test(draft) ? 'limit' : nCites > 1 ? 'compare' : 'meaning';
+    return was;
+  };
+  // Returns the board that the draft implies: paragraphs as cards, each with the sources it cites and the results it
+  // reports, the reference list matched to the citations, and what does not match.
+  const takeApart = (text, lang) => {
+    const p = parseDraft(text), refs = p.refs.map(refOf), missing = new Set(), labels = new Set();
+    let results = 0, paragraphs = 0;
+    lang ||= guessLang(p.sections.flatMap(s => s.cards.map(c => c.draft)).join(' ')); // the reference list says nothing about the language of the paper
+    const sections = p.sections.map(sec => ({ name: sec.name, cards: sec.cards.map((c, i) => {
+      const by = new Map(), slips = []; paragraphs++;
+      const move = jobOf(sec.name, i, c.draft, citesIn(c.draft).filter(x => !x.n || refs.length).length, c.move);
+      for (const s of sentences(c.draft)) {
+        const cs = citesIn(s);
+        for (const x of cs) { if (!by.has(x.label)) by.set(x.label, { ...x, said: [] }); by.get(x.label).said.push(s); }
+        if (!cs.length && (numbers(s).length || FIGURE.test(s))) { results++; slips.push({ kind: 'result', mine: s, cite: '', ref: -1, note: ['why', 'known', 'gap'].includes(move) ? 'No source is cited for this number.' : '' }); }
+      }
+      const sources = [...by.values()].map(x => {
+        const r = entryFor(x, refs), ref = r ? refs.indexOf(r) : -1; labels.add(x.label);
+        if (r) r.cited = true; else if (refs.length) missing.add(x.label);
+        return { kind: 'source', mine: x.said.join(' '), cite: x.label, ref, note: !r && refs.length ? 'No entry for this in the reference list.' : '' };
+      });
+      // The author's own step in the argument: the gap or the aim (an idea), or what a result means (an analysis).
+      const own = { gap: ['idea', GAP], aim: ['idea', AIM], meaning: ['analysis'], limit: ['analysis', LIMIT] }[move];
+      if (own) {
+        const free = sentences(c.draft).filter(s => !citesIn(s).length && !numbers(s).length && !FIGURE.test(s)), s = (own[1] && free.find(x => own[1].test(x))) || free[0];
+        if (s) slips.push({ kind: own[0], mine: s, cite: '', ref: -1, note: '' });
+      }
+      return { draft: c.draft, move, bridge: '', slips: [...sources, ...slips] };
+    }) }));
+    // The relation to the next paragraph, when its first word announces one.
+    sections.forEach(sec => sec.cards.forEach((c, i) => { const first = sentences(sec.cards[i + 1]?.draft || '')[0] || ''; c.bridge = (OPENS.find(([, re]) => re.test(first)) || [''])[0]; }));
+    refs.forEach(r => { r.cited = !!r.cited; r.cite = r.who ? `${r.who} ${r.year || 'n.d.'}` : `[${r.n}]`; });
+    return { title: p.title, lang, sections, refs, report: { paragraphs, sections: sections.length, sources: labels.size, results, list: refs.length, missing: [...missing], unused: refs.filter(r => !r.cited).map(r => r.cite), withDoi: refs.filter(r => r.doi).length } };
+  };
+
+  /* ---------- Word files: a .docx is a zip with the text in word/document.xml ---------- */
+  const unxml = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16))).replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&amp;/g, '&');
+  const docxText = xml => {
+    let x = xml.replace(/<mc:Fallback>[\s\S]*?<\/mc:Fallback>/g, '');
+    for (let was = ''; was !== x;) { was = x; x = x.replace(/<w:tbl>(?:(?!<w:tbl>)[\s\S])*?<\/w:tbl>/g, ''); } // tables are not paragraphs of prose
+    const out = [];
+    for (const m of x.matchAll(/<w:p(?:\s[^>]*)?>([\s\S]*?)<\/w:p>/g)) {
+      const t = unxml([...m[1].matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>|<w:(tab|br|cr)\b[^>]*\/>|<w:noBreakHyphen\/>/g)].map(k => k[1] ?? (k[2] ? ' ' : '-')).join('')).replace(/\s+/g, ' ').trim();
+      if (!t) continue;
+      const style = (m[1].match(/<w:pStyle w:val="([^"]+)"/) || ['', ''])[1], level = m[1].match(/<w:outlineLvl w:val="(\d)"/);
+      const head = /^(?:heading|judul|berschrift|titre|ttulo|titolo|kop|rubrik)\s*[1-6]$/i.test(style) || level;
+      out.push(/^(?:title|judul)$/i.test(style) ? '# ' + t : head ? '## ' + t : t);
+    }
+    return out.join('\n\n');
+  };
+  const docx = async bytes => {
+    const u = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), v = new DataView(u.buffer, u.byteOffset, u.byteLength), td = new TextDecoder();
+    let e = u.length - 22; while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
+    if (e < 0) throw new Error('not a Word file');
+    let p = v.getUint32(e + 16, true);
+    for (let i = v.getUint16(e + 10, true); i > 0 && p + 46 <= u.length && v.getUint32(p, true) === 0x02014b50; i--) {
+      const method = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true), nl = v.getUint16(p + 28, true), xl = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true), at = v.getUint32(p + 42, true);
+      if (td.decode(u.subarray(p + 46, p + 46 + nl)) === 'word/document.xml') {
+        const from = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true), data = u.subarray(from, from + size);
+        if (method === 0) return docxText(td.decode(data));
+        if (method !== 8) break;
+        return docxText(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text());
+      }
+      p += 46 + nl + xl + cl;
+    }
+    throw new Error('not a Word file');
+  };
+
+  return { sentences, words, terms, carried, kin, join, seam, numbers, overlap, cited, checks, drift, diff, parseDraft, takeApart, citesIn, dois, docx, guessLang };
 })();
 if (typeof module !== 'undefined') module.exports = Flow;

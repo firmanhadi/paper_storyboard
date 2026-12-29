@@ -5,7 +5,7 @@
 // With a Developer ID certificate installed, run: SIGN=1 APPLE_KEYCHAIN_PROFILE=<name> npm run app
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), { execFileSync, spawn } = require('node:child_process');
 const here = __dirname, work = process.env.BUILD_DIR || path.join(process.platform === 'darwin' ? path.join(os.homedir(), 'Library/Caches') : process.env.LOCALAPPDATA || os.tmpdir(), 'paper-storyboard-build'), pkg = JSON.parse(fs.readFileSync(path.join(here, 'package.json'), 'utf8'));
-const FILES = ['desktop.js', 'server.js', 'online.js', 'package-lock.json', 'prototype', 'app-files'], sign = process.env.SIGN === '1';
+const FILES = ['desktop.js', 'server.js', 'online.js', 'doi.js', 'package-lock.json', 'prototype', 'app-files'], sign = process.env.SIGN === '1';
 
 // Built outside this folder: it is in Dropbox, and the build tools are large.
 fs.mkdirSync(work, { recursive: true });
@@ -18,7 +18,7 @@ Object.assign(pkg, {
   devDependencies: { electron: '45.8.2', 'electron-builder': '26.18.0' },
   build: {
     appId: 'id.paperstoryboard.app', productName: pkg.productName, npmRebuild: false, ...(local ? { electronDist: zips } : {}),
-    files: ['desktop.js', 'server.js', 'online.js', 'prototype/**', '!prototype/*.test.js'],
+    files: ['desktop.js', 'server.js', 'online.js', 'doi.js', 'prototype/**', '!prototype/*.test.js'],
     extraResources: [{ from: 'app-files/licenses', to: 'licenses' }],
     mac: { target: ['dmg'], category: 'public.app-category.productivity', ...(fs.existsSync(path.join(here, 'app-files/icon.png')) ? { icon: 'app-files/icon.png' } : {}), identity: sign ? undefined : '-', hardenedRuntime: sign, notarize: sign, gatekeeperAssess: false },
     win: { target: ['nsis'], ...(fs.existsSync(path.join(here, 'app-files/icon.png')) ? { icon: 'app-files/icon.png' } : {}) },

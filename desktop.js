@@ -4,7 +4,7 @@ const path = require('node:path'), crypto = require('node:crypto');
 
 // A test folder for papers also gets its own settings, so that tests never touch real ones.
 if (process.env.STORYBOARD_DIR) app.setPath('userData', path.join(process.env.STORYBOARD_DIR, 'profile'));
-const LINKS = new Set(['ollama.com', 'lmstudio.ai', 'www.zotero.org', 'claude.ai', 'platform.claude.com', 'platform.openai.com', 'modelstudio.console.alibabacloud.com', 'platform.deepseek.com']);
+const LINKS = new Set(['ollama.com', 'lmstudio.ai', 'www.zotero.org', 'claude.ai', 'platform.claude.com', 'platform.openai.com', 'modelstudio.console.alibabacloud.com', 'platform.deepseek.com', 'doi.org']);
 let win = null, home = '';
 const mac = process.platform === 'darwin';
 
@@ -15,7 +15,7 @@ const press = act => run(`document.querySelector('dialog[open]') || document.que
 const menu = () => Menu.setApplicationMenu(Menu.buildFromTemplate([
   ...(mac ? [{ role: 'appMenu' }] : []),
   { label: 'File', submenu: [
-    { label: 'New Paper', accelerator: 'CmdOrCtrl+N', click: () => press('new') }, { label: 'My Papers…', accelerator: 'CmdOrCtrl+O', click: () => press('papers') }, { label: 'Import Draft as Cards…', click: () => press('import-draft') },
+    { label: 'New Paper', accelerator: 'CmdOrCtrl+N', click: () => press('new') }, { label: 'My Papers…', accelerator: 'CmdOrCtrl+O', click: () => press('papers') }, { label: 'Take a Draft Apart…', click: () => press('import-draft') }, { label: 'Sources and PDFs…', click: () => press('sources') },
     { type: 'separator' }, { label: 'Open Project File…', click: () => press('open-file') }, { label: 'Save Project File…', accelerator: 'CmdOrCtrl+Shift+S', click: () => press('save-file') }, { label: 'Save Text as Markdown…', accelerator: 'CmdOrCtrl+E', click: () => press('save-md') }, { label: 'Save Quarto Draft (.qmd)…', click: () => press('save-qmd') }, { label: 'Save BibTeX (.bib)…', click: () => press('save-bib') },
     { type: 'separator' }, { role: mac ? 'close' : 'quit' }] },
   { role: 'editMenu' },
@@ -52,7 +52,7 @@ else {
     // A new password for every start: other programs and other users of this computer cannot read papers through the port.
     const token = crypto.randomBytes(32).toString('hex'), { start } = require('./server.js');
     // Windows has no Keychain: keys are encrypted for the signed-in Windows user and kept with the app's settings.
-    const parts = { token, ...(process.platform === 'win32' && safeStorage.isEncryptionAvailable() && { keys: require('./online.js').sealed(path.join(app.getPath('userData'), 'keys.json'), { encrypt: k => safeStorage.encryptString(k), decrypt: b => safeStorage.decryptString(b) }) }) };
+    const parts = { token, show: (f, inFolder) => inFolder ? shell.showItemInFolder(f) : shell.openPath(f), ...(process.platform === 'win32' && safeStorage.isEncryptionAvailable() && { keys: require('./online.js').sealed(path.join(app.getPath('userData'), 'keys.json'), { encrypt: k => safeStorage.encryptString(k), decrypt: b => safeStorage.decryptString(b) }) }) };
     let s; try { s = await start(4871, parts); } catch (e) { if (e.code !== 'EADDRINUSE') throw e; s = await start(0, parts); }
     home = `http://127.0.0.1:${s.address().port}/`;
     const { session } = require('electron'), ses = session.defaultSession;

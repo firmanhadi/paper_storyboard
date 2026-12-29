@@ -1,7 +1,8 @@
 // Local edition of the paper storyboard. Run: node server.js   (or double-click "Start storyboard.command"; on Windows "Start storyboard.cmd")
 // This file talks only to this computer (127.0.0.1), and the page is served with a policy that forbids the browser
-// from contacting anything else. The one way to the internet is online.js, used only for a paper whose author chose
-// Claude, ChatGPT or online Qwen for it. A request that does not name one of them stays on this computer.
+// from contacting anything else. The one way to the internet is online.js. It is used for a paper whose author chose
+// an online AI for it, and when the author asks to look up a DOI or to collect the open-access PDF of a published paper.
+// Every other request stays on this computer.
 const http = require('node:http'), fs = require('node:fs/promises'), path = require('node:path'), os = require('node:os'), makeOnline = require('./online.js');
 
 const env = (k, d) => process.env[k] || d;
@@ -142,6 +143,27 @@ const savePaper = async (n, base, body) => {
   return { rev: await revOf(f) };
 };
 
+/* ---------- published papers: looked up by DOI, their open-access PDFs kept beside the papers ---------- */
+const PDFS = path.join(DIR, 'pdfs');
+const doiOf = v => { const d = online.paper.tidy(v); if (!d) throw fail(400, 'doi_odd'); return d; };
+const pdfFile = doi => path.join(PDFS, doi.replace(/[^a-z0-9.-]+/g, '_').slice(0, 150) + '.pdf');
+const hasPdf = async doi => !!doi && !!(await revOf(pdfFile(doi)));
+const lookupDoi = async (id, signal) => { const doi = doiOf(id), ref = await online.paper.lookup(doi, signal); if (!ref) throw fail(404, 'doi_unknown'); return { ref, pdf: await hasPdf(doi) }; };
+const findDoi = async (q, signal) => { const ref = await online.paper.find(q, signal); return { ref, pdf: await hasPdf(ref?.doi) }; };
+const getPdf = async (id, signal) => {
+  const doi = doiOf(id), f = pdfFile(doi); if (await revOf(f)) return { saved: true };
+  const v = await online.paper.pdf(doi, signal); if (!v) throw fail(404, 'pdf_none');
+  await fs.mkdir(PDFS, { recursive: true, mode: 0o700 });
+  await fs.writeFile(f + '.tmp', v.bytes, { mode: 0o600 }); await fs.rename(f + '.tmp', f);
+  return { saved: true, from: v.from, size: v.bytes.length };
+};
+// Opens a saved PDF in the reader of this computer, or shows it in its folder. The app replaces this with its own way.
+let show = (f, inFolder) => {
+  const [cmd, args] = process.platform === 'darwin' ? ['open', inFolder ? ['-R', f] : [f]] : process.platform === 'win32' ? ['explorer.exe', [inFolder ? '/select,' + f : f]] : ['xdg-open', [inFolder ? path.dirname(f) : f]];
+  require('node:child_process').spawn(cmd, args, { stdio: 'ignore' }).on('error', () => {});
+};
+const showPdf = async (id, inFolder) => { const f = pdfFile(doiOf(id)); if (!(await revOf(f))) throw fail(404, 'not_found'); show(f, !!inFolder); return { ok: true }; };
+
 const BACKUP = /^[a-z0-9-]{1,60}\.(?:\d{4}-\d{2}-\d{2}|deleted-\d+)\.json$/;
 const deletePaper = async n => {
   const f = file(n), now = await revOf(f); if (!now) throw fail(404, 'not_found');
@@ -169,12 +191,17 @@ const readBackup = async name => {
 const read = req => new Promise((ok, no) => { const bits = []; let n = 0; req.on('data', b => { n += b.length; if (n > 60e6) { no(fail(413, 'too_large')); req.destroy(); } else bits.push(b); }); req.on('error', no); req.on('end', () => { try { ok(JSON.parse(Buffer.concat(bits).toString())); } catch { no(fail(400, 'bad_request')); } }); });
 const api = async (req, url, signal) => {
   const p = url.pathname.slice(5), one = p.match(/^papers\/([^/]+)$/), bks = p.match(/^papers\/([^/]+)\/backups$/), bk = p.match(/^backups\/([^/]+)$/);
-  if (req.method === 'GET' && p === 'status') return { folder: DIR, model: await model(), online: await online.has() };
+  if (req.method === 'GET' && p === 'status') return { folder: DIR, pdfs: PDFS, model: await model(), online: await online.has() };
   if (req.method === 'POST' && p === 'key') { const b = await read(req); await online.setKey(b?.who, String(b?.key || '').trim()); return { online: await online.has() }; }
   if (req.method === 'POST' && p === 'ask') return ask(await read(req), signal);
   if (req.method === 'GET' && p === 'zotero/collections') return collections();
   if (req.method === 'GET' && p === 'zotero') return search((url.searchParams.get('q') || '').slice(0, 200), url.searchParams.get('collection') || '', url.searchParams.get('group') || '');
   if (req.method === 'GET' && p === 'highlights') return highlights(url.searchParams.get('key') || '', url.searchParams.get('group') || '');
+  if (req.method === 'GET' && p === 'doi') return lookupDoi(url.searchParams.get('id'), signal);
+  if (req.method === 'GET' && p === 'doi/find') return findDoi(url.searchParams.get('q'), signal);
+  if (req.method === 'POST' && p === 'pdf') return getPdf((await read(req))?.doi, signal);
+  if (req.method === 'POST' && p === 'pdf/show') { const b = await read(req); return showPdf(b?.doi, b?.folder); }
+  if (req.method === 'POST' && p === 'pdf/have') { const b = await read(req); return { have: await Promise.all((Array.isArray(b?.dois) ? b.dois : []).slice(0, 500).map(d => hasPdf(online.paper.tidy(d)))) }; }
   if (req.method === 'GET' && p === 'papers') return papers();
   if (req.method === 'GET' && one) { const f = file(one[1]), rev = await revOf(f); if (!rev) throw fail(404, 'not_found'); return { rev, paper: JSON.parse(await fs.readFile(f, 'utf8')) }; }
   if (req.method === 'PUT' && one) return savePaper(one[1], String(req.headers['x-rev'] || ''), await read(req));
@@ -202,7 +229,7 @@ const server = http.createServer(async (req, res) => {
     send(200, TYPES[path.extname(f)], await fs.readFile(path.join(APP, f)));
   } catch (e) { send(e.status || 500, 'application/json', JSON.stringify({ code: e.status ? e.code : 'server_error' })); if (!e.status && e.name !== 'AbortError') console.error(e); }
 });
-const start = (port, parts) => new Promise((ok, no) => { if (parts) online = makeOnline(parts); if (parts?.token) secret = parts.token; server.once('error', no); server.listen(port, '127.0.0.1', () => ok(server)); });
+const start = (port, parts) => new Promise((ok, no) => { if (parts) online = makeOnline(parts); if (parts?.token) secret = parts.token; if (parts?.show) show = parts.show; server.once('error', no); server.listen(port, '127.0.0.1', () => ok(server)); });
 module.exports = { start };
 
 if (require.main === module) {

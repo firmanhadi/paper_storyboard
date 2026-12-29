@@ -132,7 +132,8 @@ del.d-del{background:light-dark(#ffd9d1,#6b2419);color:light-dark(#8c1d08,#ffc4b
 ins.d-add{background:light-dark(#d4f5df,#1b4d32);color:light-dark(#0f5132,#b9f6cc);text-decoration:none;border-bottom:2px solid light-dark(#1e7e4f,#4ade80);border-radius:3px;padding:0 2px}
 .mvcard{display:flex;gap:6px;align-items:center}.mvcard select{flex:1;min-height:38px;padding-block:4px}
 .swarn-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px}.swarn-row .flag{margin:0;flex:1}
-.zrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.zrow p{flex:1 1 200px}.zrow .btn{flex:none}
+.zrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.zrow p{flex:1 1 200px;overflow-wrap:anywhere}.zrow .btn{flex:none}.zrow a{font-size:15px}
+.form textarea.short{min-height:68px}.form h3{font-size:16px}.report ul{margin:0;padding-inline-start:22px;font-size:15px}.tray .btn+.btn{margin-top:8px}
 .sents{list-style:none;margin:10px 0 0;padding:0}
 .sents .s{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:start;font:17px/1.5 "Source Serif 4",Georgia,serif}
 .sents .mv{display:flex}.sents .mv button{width:34px;height:34px;display:grid;place-items:center;border-radius:8px}.mv button:hover{background:var(--mark)}.mv button:disabled{opacity:.25}
@@ -186,7 +187,7 @@ mark{background:var(--mark);color:inherit;border-radius:4px;padding:0 2px;margin
     <button class="ico" id="undo" data-act="undo" aria-label="Undo" title="Undo"><svg class="i" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
     <button class="ico" id="redo" data-act="redo" aria-label="Redo" title="Redo"><svg class="i" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
     <details class="menu"><summary class="btn">File</summary><div>
-      <button data-act="new">New paper</button><button data-act="papers" class="loc" hidden>My papers…</button><button data-act="import-draft">Import draft as cards…</button><button data-act="synonyms">Word groups (synonyms)…</button><button data-act="open-file">Open project file…</button>
+      <button data-act="new">New paper</button><button data-act="papers" class="loc" hidden>My papers…</button><button data-act="import-draft">Take a draft apart…</button><button data-act="name-points">Name the paragraphs with AI</button><button data-act="sources" class="loc" hidden>Sources and PDFs…</button><button data-act="synonyms">Word groups (synonyms)…</button><button data-act="open-file">Open project file…</button>
       <button data-act="save-file" class="dl">Save project file</button><button data-act="save-md" class="dl">Save text as Markdown</button><button data-act="save-qmd" class="dl">Save Quarto draft (.qmd)</button><button data-act="save-bib" class="dl">Save BibTeX (.bib)</button>
       <button data-act="copy-md">Copy text</button><button data-act="copy-json">Copy project data</button><button data-act="sample">Load the sample paper</button><button data-act="setup" class="loc" hidden>Set up AI and Zotero…</button></div></details>
     <claude-people></claude-people><claude-comment></claude-comment><claude-share></claude-share>
@@ -196,7 +197,7 @@ mark{background:var(--mark);color:inherit;border-radius:4px;padding:0 2px;margin
 <dialog id="desk" aria-label="Paragraph"></dialog>
 <dialog id="slipd" class="small" aria-label="Slip"></dialog>
 <dialog id="zotd" class="small" aria-label="Zotero and papers"></dialog>
-<input type="file" id="fproj" accept=".json,application/json" hidden><input type="file" id="fimg" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+<input type="file" id="fproj" accept=".json,application/json" hidden><input type="file" id="fdraft" accept=".docx,.md,.markdown,.qmd,.txt" hidden><input type="file" id="fimg" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
 <div id="toast" role="status" hidden></div>
 <script src="flow.js"></script>
 <script src="sample.js"></script>

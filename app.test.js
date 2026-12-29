@@ -13,3 +13,10 @@ test('on Windows a key reaches its file only in encrypted form', async () => {
   assert.equal(await keys.get('claude'), 'sk-test-0123456789abcdef'); assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /sk-test|sk-other/);
   await keys.remove('claude'); assert.equal(await keys.get('claude'), ''); assert.equal(await keys.get('openai'), 'sk-other-0123456789abcdef');
 });
+test('every program file the app loads is packed into the installer', () => {
+  const build = fs.readFileSync(path.join(__dirname, 'build-app.js'), 'utf8');
+  for (const f of ['desktop.js', 'server.js', 'online.js', 'doi.js']) {
+    assert.equal(build.split(`'${f}'`).length, 3, f + ' must be in both file lists of build-app.js');
+    for (const m of fs.readFileSync(path.join(__dirname, f), 'utf8').matchAll(/require\('\.\/([\w.-]+\.js)'\)/g)) assert.equal(build.split(`'${m[1]}'`).length, 3, m[1] + ' is loaded by ' + f + ' but not packed');
+  }
+});

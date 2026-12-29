@@ -27,7 +27,9 @@ Without the app, install [Node.js](https://nodejs.org/) and double-click `Start 
 
 - **Cut & Capture:** Paste text or screenshots anywhere to create slips; snip long excerpts sentence by sentence, strike out what you don't need, and keep the rest with references and page numbers.
 - **Zotero Integration:** Read directly from your local Zotero desktop app (My Library, collections, group libraries, and PDF highlights with separate personal notes).
-- **Arrange & Import:** Drag slips onto paragraph cards, reorder sections, switch to **Compact cards**, or **Import draft as cards** to reverse-outline an existing manuscript.
+- **Arrange:** Drag slips onto paragraph cards, reorder sections, or switch to **Compact cards**.
+- **Take a draft apart (reverse-engineer a manuscript):** Paste a draft or open a `.docx`, `.md`, `.qmd` or `.txt` file. Each paragraph becomes a card; the sources it cites, the numbers it reports and its gap/aim sentence become its slips; the job of each paragraph and its bridge are guessed; and the reference list is cross-checked against the citations (author-year, numbered `[3]`, and Quarto `[@key]` styles). Runs on your computer with no AI. Optionally, the AI names the point of each paragraph.
+- **Sources and PDFs:** Add papers by DOI (metadata from Crossref or DataCite), find the DOI of a printed reference, and collect **open-access** PDFs into `~/PaperStoryboard/pdfs` (arXiv, OpenAlex/Unpaywall data, Europe PMC, publisher links). Paywalled articles open on the publisher page in your browser; nothing is bypassed.
 - **Desk (Write with Both Edges in Sight):** Edit one paragraph framed between the last sentence of the paragraph before and the first sentence of the one after.
 - **Language & Cohesion Checks (English & Bahasa Indonesia):**
   - "Known, then new" sentence and paragraph bridge checks (`Holds`, `Check`, `Hard cut`), plus per-paper **Word groups (synonyms)**.
@@ -47,6 +49,8 @@ Unpublished data stays on your computer by default. Every new paper starts local
 | **Claude API / ChatGPT API / Qwen API / DeepSeek Flash** | Selected provider only | Your own API key (macOS: stored in the Keychain, never in a file; Windows: encrypted for your Windows account) |
 
 AI always proposes and never auto-edits your paragraph; grammar and bridge suggestions include an inline word-level diff and number/citation drift warnings.
+
+**Paper lookups** are the only other thing that goes online, and only when you press a lookup button. They send the DOI of a published paper (or its printed reference, if the DOI is missing) to Crossref, DataCite, OpenAlex and Europe PMC, then fetch the PDF from where it lies. No name, email, cookie or text from your own paper is sent.
 
 ## Development & Building from Source
 

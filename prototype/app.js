@@ -752,7 +752,7 @@ const sourcesDialog = () => {
     <p class="hint"><b>What leaves this computer:</b> only the DOI, sent to Crossref and to open-access indexes; or, for a reference without a DOI, that reference as printed. Nothing you wrote is sent.</p>
     <h3>Sources of this paper</h3><div id="srclist" role="status"></div>
     <div class="end"><button class="btn line" data-act="src-stop" id="srcstop" hidden>Stop</button><button class="btn line" data-act="pdf-all" id="srcall">Collect every open PDF</button></div>
-    <p class="hint">PDFs are saved in ${E(local?.pdfs || 'the PaperStoryboard folder')}. Only free, legal copies are collected. For the others, “Publisher page” opens the article in your browser, where your library sign-in works. To highlight a PDF and turn the highlights into slips, drag it into Zotero.</p></div>`;
+    <p class="hint">Collecting goes on if you close this window. PDFs are saved in ${E(local?.pdfs || 'the PaperStoryboard folder')}. Only free, legal copies are collected. For the others, “Publisher page” opens the article in your browser, where your library sign-in works. To highlight a PDF and turn the highlights into slips, drag it into Zotero.</p></div>`;
   if (!d.open) d.showModal(); drawSources(); haveCheck();
 };
 const drawSources = () => {
@@ -806,7 +806,7 @@ const pdfAll = async () => {
   srcJob = null; store(); drawSources();
   toast(err && err.name !== 'AbortError' ? woe(err) : `${plural(got, 'PDF')} collected.${L.length - got ? ` ${L.length - got} ${err ? 'not tried or ' : ''}without an open copy or a DOI.` : ''}`);
 };
-$('#zotd').addEventListener('close', () => { if (!$('#zotd').open) srcJob?.ctl.abort(); });
+// A lookup or a download goes on when this window is closed, and ends only with Stop: a large PDF on a slow line is not lost to a stray Escape key.
 const goLocal = async () => {
   let s; try { s = await call('status'); } catch { return; }
   local = s; $$('.loc').forEach(b => b.hidden = false); where('Saved on this computer');

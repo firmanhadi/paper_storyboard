@@ -88,8 +88,13 @@ const clean = o => {
   const sections = o.sections.map(s => ({ id: id(s.id), name: str(s.name, 'Section'), cards: list(s.cards).map(c => ({
     id: id(c.id), title: str(c.title), move: has(MOVES, c.move) ? c.move : '', bridge: has(RELS, c.bridge) ? c.bridge : '', draft: str(c.draft), slips: take(c.slips) })) }));
   const tray = take(o.tray);
+  // Talks about the sources. A question without an answer can only stand at the end.
+  const talks = Object.fromEntries(Object.entries(o.talks || {}).filter(([k, t]) => (/^[A-Z0-9]{8}$/.test(k) || /^c:./.test(k)) && t).map(([k, t]) => {
+    const T = list(t.turns).filter(u => has(Learn.STEPS, u?.step)).map(u => ({ id: uid(), step: u.step, q: str(u.q), a: str(u.a), say: str(u.say), quote: str(u.quote), slip: str(u.slip), done: !!u.done }));
+    return [k.slice(0, 202), { cite: str(t.cite), text: str(t.text), turns: T.filter((u, i) => u.done || i === T.length - 1) }];
+  }));
   const synonyms = list(o.synonyms).map(g => list(g).map(x => str(x).trim()).filter(Boolean)).filter(g => g.length > 1);
-  return { ai: tidyAI(o.ai), file: /^[a-z0-9-]{1,60}$/.test(str(o.file)) ? o.file : newFile(), title: str(o.title, 'Untitled paper'), lang: o.lang === 'id' ? 'id' : 'en', sample: !!o.sample, synonyms, imgs, refs, slips, sections, tray: [...tray, ...slips.map(s => s.id).filter(i => !used.has(i))] };
+  return { ai: tidyAI(o.ai), file: /^[a-z0-9-]{1,60}$/.test(str(o.file)) ? o.file : newFile(), title: str(o.title, 'Untitled paper'), lang: o.lang === 'id' ? 'id' : 'en', sample: !!o.sample, synonyms, talks, imgs, refs, slips, sections, tray: [...tray, ...slips.map(s => s.id).filter(i => !used.has(i))] };
 };
 const blank = () => clean({ title: 'Untitled paper', slips: [], tray: [], sections: [
   ['Introduction', ['why', 'known', 'gap', 'aim']], ['Data and method', ['data', 'method']], ['Results', ['result', 'result']],
@@ -105,7 +110,7 @@ let read = { seams: true, first: false }, cut = { raw: '', kind: 'source', cite:
 let ai = 'Claude', local = null, revs = {}, dirty = false; // local: the program on this computer that saves files and reaches Zotero
 try {
   const o = JSON.parse(localStorage.getItem(KEY)); S = clean(o.S);
-  if (['cut', 'board', 'read'].includes(o.view)) view = o.view;
+  if (['cut', 'learn', 'board', 'read'].includes(o.view)) view = o.view;
   compact = !!o.compact;
   for (const k of ['home', 'away']) if (has(HOWS(), o.autos?.[k])) autos[k] = o.autos[k];
   revs = o.revs || {}; dirty = !!o.dirty;
@@ -191,7 +196,7 @@ const draw = () => {
   $$('nav button').forEach(b => b.dataset.v === view ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   buttons(); showAI();
   const pile = $('.pile'), at = pile && [pile.scrollTop, pile.scrollLeft];
-  $('#main').innerHTML = { board, cut: cutView, read: readView }[view]();
+  $('#main').innerHTML = { board, cut: cutView, learn: learnView, read: readView }[view]();
   if (at && $('.pile')) [$('.pile').scrollTop, $('.pile').scrollLeft] = at;
 };
 const picture = s => s.img ? `<img src="${E(S.imgs[s.img])}" alt="${E(say(s) || 'Picture')}" draggable="false">` : '';
@@ -615,7 +620,7 @@ const aiBox = () => {
       ${k === 'qwen' ? `<label><span>Region of your key</span><select id="airegion">${Object.entries(REGIONS).map(([v, t]) => `<option value="${v}" ${v === pickAI.region ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}
       <label><span>API key from ${w.from}</span><input id="aikey" type="password" autocomplete="off" placeholder="${saved ? 'Saved. Paste a new one to replace it.' : 'Paste your key'}"></label>
       <p class="hint">Get a key at ${link(w.keys)}. ${w.from} charges for each use; a ${w.name} chat subscription does not cover it. The key is kept ${WINDOWS ? 'encrypted for your Windows account' : 'in the macOS Keychain'}.</p>
-      <p><b>What leaves this computer:</b> only the text or screenshot needed for the button you press, such as a slip, or a paragraph with its slips and the paragraph before it. Your saved papers and Zotero library are not sent.</p><p>${w.note}</p>
+      <p><b>What leaves this computer:</b> only the text or screenshot needed for the button you press, such as a slip, a paragraph with its slips and the paragraph before it, or a source with your answers about it. Your saved papers and Zotero library are not sent.</p><p>${w.note}</p>
       <div class="end">${saved ? '<button class="btn line" data-act="ai-forget">Remove key</button>' : ''}<button class="btn line" data-act="ai-test">Test</button></div><p id="aisay" class="flag" role="status"></p>`)
     + `<div class="end"><button class="btn go" data-act="ai-use">${k === 'local' ? 'Keep this paper on this computer' : k === 'copy' ? 'Use copy & paste for this paper' : `Use ${w.name} for this paper`}</button></div>`;
 };
@@ -762,6 +767,7 @@ const drawSources = () => {
     return `<div class="zrow"><p><b>${E(citeOf(r))}</b><br>${E(r.title || r.raw || 'No title yet')}${note ? `<br><span class="st ${have[k] ? 'holds' : 'check'}">${E(note)}</span>` : ''}</p>
       ${have[k] ? `<button class="btn line" data-act="pdf-open" data-k="${k}">Open PDF</button><button class="btn line" data-act="pdf-open" data-k="${k}" data-folder="1">Show in folder</button>` : `<button class="btn line" data-act="pdf-get" data-k="${k}" ${srcJob ? 'disabled' : ''}>${d ? 'Get PDF' : 'Find DOI and PDF'}</button>`}
       ${abstracts[k] ? `<button class="btn line" data-act="src-cut" data-k="${k}">Cut the abstract</button>` : ''}
+      <button class="btn line" data-act="talk-open" data-k="${k}">Understand</button>
       ${d ? `<a href="https://doi.org/${E(d.split('/').map(encodeURIComponent).join('/'))}" target="_blank" rel="noreferrer">Publisher page</a>` : ''}</div>`;
   }).join('') || '<p>No sources yet. Add one by DOI above, take a reference from Zotero on a slip, or take a draft apart.</p>';
   $('#srcstop').hidden = !srcJob; $('#srcall').disabled = !!srcJob || !L.some(r => !have[r.key]);
@@ -823,6 +829,96 @@ const goLocal = async () => {
   if (dirty) push(); else if (f) try { const v = await call('papers/' + f); S = clean({ ...v.paper, file: f }); revs[f] = v.rev; } catch {}
   draw(); if (!L.length && !dirty) return setup();
   if (!online() && !manual() && s.model.state !== 'on') toast(TROUBLE['model_' + s.model.state]);
+};
+
+/* ---------- understand: one source, one question at a time ---------- */
+// The questions and what is accepted from the AI are in learn.js. An answer is never written by the AI.
+let tkey = '', tjob = null, thint = ''; // the source being discussed, the running request, the question whose hint is shown
+const talkKey = s => s.ref && S.refs[s.ref] ? s.ref : s.kind === 'source' && s.cite.trim() ? 'c:' + s.cite.trim().toLowerCase().slice(0, 200) : '';
+const talks = () => { // every source on a slip, and every source already discussed
+  const M = new Map(Object.entries(S.talks).map(([k, t]) => [k, t.cite]));
+  for (const s of S.slips) { const k = talkKey(s); if (k) M.set(k, S.refs[k] ? citeOf(S.refs[k]) : s.cite.trim()); }
+  return [...M].map(([k, cite]) => ({ k, cite: cite || 'Source', t: S.talks[k] || { cite, text: '', turns: [] } })).sort((a, b) => a.cite.localeCompare(b.cite));
+};
+const pickTalk = () => { const L = talks(), x = L.find(x => x.k === tkey) || L.find(x => x.t.turns.some(u => !u.done)) || L[0]; tkey = x?.k || ''; return x; };
+const openTurn = k => S.talks[k]?.turns.find(u => !u.done);
+const talkFor = x => S.talks[x.k] ||= { cite: x.cite, text: '', turns: [] };
+// The words of the source on its slips. A title or a printed reference says nothing about the content.
+const excerpts = k => { const r = S.refs[k], none = new Set(['', r?.title, r?.raw]); return [...new Map(S.slips.filter(s => s.kind === 'source' && talkKey(s) === k && !none.has(s.text.trim())).map(s => [s.text.trim(), s])).values()]; };
+const material = x => [...excerpts(x.k).map(s => s.text.trim() + (s.page ? ` (${s.page})` : '')), x.t.text.trim()].filter(Boolean).join('\n\n');
+const tutored = x => canAsk() && Learn.enough(material(x));
+const answerNotes = (u, text) => {
+  if (!u.a.trim() || !Learn.enough(text)) return '';
+  const o = Flow.overlap(u.a, text), n = u.step === 'use' ? [] : Flow.drift(text, u.a).filter(x => x.startsWith('New number'));
+  return [...n.map(x => x + ', not in the text given here.'), o && `Still the same words as the source: “${o}”.`].filter(Boolean).join(' ');
+};
+const learnView = () => {
+  const x = pickTalk();
+  if (!x) return `<div class="panel"><h2>Understand your sources</h2><p>Here you are asked about one source at a time: its point, its evidence, its assumptions and its limits. There is no source in this paper yet. Paste a passage and give it a reference${local ? ', add a paper by DOI, or take one from Zotero' : ''}.</p><div class="end">${local ? '<button class="btn line" data-act="sources">Add by DOI…</button>' : ''}<button class="btn go" data-act="view" data-v="cut">Paste a passage</button></div></div>`;
+  const { k, cite, t } = x, text = material(x), ex = excerpts(k), r = S.refs[k], u = t.turns.find(u => !u.done), wait = tjob?.k === k, lock = wait ? 'readonly' : '', began = t.turns.length > 0, first = t.turns.find(v => v.step === 'claim' && v.a.trim());
+  const answered = new Set(t.turns.filter(v => v.done && v.a.trim()).map(v => v.step));
+  const side = `<div class="panel"><h2>Understand a source</h2><label><span>Source</span><select id="tsrc">${talks().map(y => `<option value="${E(y.k)}" ${y.k === k ? 'selected' : ''}>${E(y.cite)}${y.t.turns.length ? ` (${Learn.progress(y.t.turns)} of ${Learn.ORDER.length} steps)` : ''}</option>`).join('')}</select></label>
+    ${r?.title ? `<p>${E(r.title)}</p>` : ''}
+    <details class="given" ${u?.step === 'again' ? '' : 'open'}><summary>What the source says</summary>${ex.map(s => `<blockquote>${E(s.text)}${s.page ? ` <small>${E(s.page)}</small>` : ''}</blockquote>`).join('') || '<p>No passage from this source is on a slip yet.</p>'}
+      <label><span>More text from the source</span><textarea id="ttext" ${lock} placeholder="Paste the abstract or the passages you want to understand.">${E(t.text)}</textarea></label>
+      ${abstracts[k] || (local && r?.doi) ? '<div class="end"><button class="btn line" data-act="talk-abstract">Add the abstract</button></div>' : ''}</details>
+    <p class="hint" id="tnote">${talkNote(x)}</p></div>`;
+  const past = t.turns.filter(v => v.done).map(v => {
+    const w = answerNotes(v, text), kept = S.slips.some(s => s.id === v.slip);
+    return `<li><p class="q"><small>${Learn.STEPS[v.step].name}</small>${E(v.q)}</p>${v.a.trim() ? `<p class="a">${E(v.a.trim())}</p>` : '<p class="a none">Skipped.</p>'}${w ? `<p class="flag">${E(w)}</p>` : ''}${v.say || v.quote ? `<div class="say">${v.say ? `<p>${E(v.say)}</p>` : ''}${v.quote ? `<p>Read again: <q>${E(v.quote)}</q></p>` : ''}</div>` : ''}${v.a.trim() ? `<button class="as-link" data-act="talk-slip" data-t="${v.id}" ${kept ? 'disabled' : ''}>${kept ? 'Kept as a slip' : 'Keep my answer as a slip'}</button>` : ''}</li>`;
+  }).join('');
+  const now = !began ? `<p>You will be asked ${Learn.ORDER.length} things about this source, one at a time. Answer in your own words. A rough answer is fine. You are never given the answer: you find it in the text.</p><div class="end"><button class="btn go" data-act="talk-start">Start</button></div>`
+    : u ? `<div id="tnow"><label><span>${Learn.STEPS[u.step].name}</span><b class="tq">${E(u.q)}</b><textarea id="tans" ${lock} placeholder="Your answer, in your own words">${E(u.a)}</textarea></label>
+      ${thint === u.id ? `<p class="say">${E(Learn.hint(u.step, S.lang))}</p>` : ''}
+      ${wait ? `<div class="prop-wait" role="status"><p>${ai} is reading your answer…${online() ? '' : ' This can take a minute.'}</p><button class="btn line" data-act="talk-stop">Cancel</button></div>`
+        : `<div class="end">${thint === u.id || u.q === Learn.hint(u.step, S.lang) ? '' : '<button class="btn line" data-act="talk-hint">Give me a hint</button>'}<button class="btn line" data-act="talk-skip">Skip to the next step</button><button class="btn go" data-act="talk-answer">Answer</button></div>`}</div>`
+    : `<div id="tnow"><h3>${answered.size === Learn.ORDER.length ? 'You have been through every step.' : `You answered ${answered.size} of ${Learn.ORDER.length} steps.`}</h3>${answered.has('again') && first ? `<p>Compare your last answer with your first one: <q>${E(first.a.trim())}</q></p>` : ''}<p class="hint">Keep the answers you want to use as slips. Then place them on a paragraph in Arrange.</p><div class="end"><button class="btn line" data-act="talk-over">Start over</button><button class="btn go" data-act="view" data-v="board">Go to Arrange</button></div></div>`;
+  return `<div class="cutv">${side}<div class="panel talk"><ol class="steps" aria-label="Steps">${Learn.ORDER.map(s => `<li class="${answered.has(s) ? 'done' : ''}" ${u?.step === s ? 'aria-current="step"' : ''}>${Learn.STEPS[s].name}${answered.has(s) ? '<span class="vh">, answered</span>' : ''}</li>`).join('')}</ol>${past ? `<ol class="turns">${past}</ol>` : ''}${now}</div></div>`;
+};
+const talkNote = x => {
+  const copyBtn = '<button class="as-link" data-act="talk-copy">copy a prompt</button>';
+  if (!canAsk()) return `The questions here are the same for every source, and nothing is sent. For questions that follow your answers, ${copyBtn} for the Claude app or claude.ai${local ? ', or choose another AI at the top' : ''}.`;
+  if (!Learn.enough(material(x))) return 'There is too little text for the AI to check your answers against, so you get the standard questions. Paste the abstract or a passage to change that.';
+  return (material(x).length > Learn.ROOM ? `Only the first ${Learn.ROOM.toLocaleString('en')} characters are used. ` : '') + (local && !online() ? 'The questions follow your answers. The model runs on this computer. Nothing is sent out.' : `Each time you press Answer, the text above and your answers about this source are sent to ${ai}, online. Nothing else from your paper is sent.`) + ' The AI knows only the text above, and it can be wrong.';
+};
+const toAnswer = () => { if (view !== 'learn') return; $('#tnow')?.scrollIntoView({ block: 'nearest' }); $('#tans')?.focus({ preventScroll: true }); };
+// Closes the open question and asks the next one. Does nothing if the question or its answer changed in the meantime.
+const onward = (k, id, a, reply) => {
+  const t = S.talks[k], u = openTurn(k); if (!u || u.id !== id || u.a !== a) return;
+  mark(); typed = null; Object.assign(u, { done: true, say: reply?.say || '', quote: reply?.quote || '' });
+  const n = Learn.after(t.turns, S.lang, reply); if (n) t.turns.push({ id: uid(), a: '', say: '', quote: '', slip: '', done: false, ...n });
+  thint = ''; store(); if (view === 'learn') draw(); else buttons(); toAnswer();
+};
+const talkAnswer = async () => {
+  const x = pickTalk(), k = x?.k, u = openTurn(k); if (!u || tjob) return; const a = u.a;
+  if (!a.trim()) return toast('Write an answer first. A rough one is fine, and so is “I do not know”.');
+  if (!tutored(x)) return onward(k, u.id, a);
+  const text = material(x).slice(0, Learn.ROOM), ctl = new AbortController(); tjob = { ctl, k }; draw();
+  try {
+    const v = Learn.tidy(await sample.json(Learn.prompt({ cite: S.refs[k] ? refLine(S.refs[k]) : x.cite, text, turns: x.t.turns, answer: a.trim(), lang: S.lang }), { signal: ctl.signal }), text);
+    if (tjob?.ctl !== ctl) return; if (!v) throw {};
+    tjob = null; if (view === 'learn') draw(); onward(k, u.id, a, v);
+  } catch (e) {
+    if (tjob?.ctl !== ctl) return; tjob = null; if (e?.code === 'not_granted') sample = null;
+    if (view === 'learn') draw(); toast(trouble(e) + ' Your answer is kept. You can also skip to the next step.');
+  }
+};
+const talkStop = () => { tjob?.ctl.abort(); tjob = null; };
+const talkAbstract = async () => {
+  const x = pickTalk(), k = x.k;
+  if (!abstracts[k]) {
+    toast('Looking up the abstract…');
+    try { const v = await call('doi?id=' + encodeURIComponent(S.refs[k].doi)); if (v.ref.abstract) abstracts[k] = v.ref.abstract; } catch (e) { return toast(woe(e)); }
+    if (!abstracts[k]) return toast('No abstract is registered for this paper. Paste it from the article instead.');
+  }
+  const y = talks().find(y => y.k === k); if (!y) return;
+  if (y.t.text.includes(abstracts[k])) return toast('The abstract is already there.');
+  commit(() => { const t = talkFor(y); t.text = [abstracts[k], t.text.trim()].filter(Boolean).join('\n\n'); }); toast('Abstract added.');
+};
+const talkSlip = id => {
+  const x = pickTalk(), u = x.t.turns.find(u => u.id === id); if (!u) return; const idea = u.step === 'use';
+  commit(() => { const s = { id: uid(), kind: idea ? 'idea' : 'source', text: '', mine: u.a.trim(), note: `My answer: ${Learn.STEPS[u.step].name.toLowerCase()}${idea ? ', ' + x.cite : ''}`, cite: idea ? '' : x.cite, page: '', img: '', ref: !idea && S.refs[x.k] ? x.k : '' }; S.slips.push(s); S.tray.unshift(s.id); u.slip = s.id; });
+  toast('Kept. It is among the loose slips in Arrange.');
 };
 
 /* ---------- files ---------- */
@@ -966,6 +1062,13 @@ const ACT = {
     try { await call('papers/' + b.dataset.f, { method: 'DELETE' }); delete revs[b.dataset.f]; remember(); toast('Paper deleted. A copy was saved in backups.'); papersDialog(); }
     catch { toast('Could not delete that paper.'); }
   },
+  learn: () => { view = 'learn'; remember(); draw(); scrollTo(0, 0); }, 'talk-open': b => { talkStop(); tkey = b.dataset.k; $('#zotd').close(); ACT.learn(); },
+  'talk-start': () => { const x = pickTalk(); commit(() => talkFor(x).turns.push({ id: uid(), step: 'claim', q: Learn.question('claim', S.lang), a: '', say: '', quote: '', slip: '', done: false })); toAnswer(); },
+  'talk-answer': talkAnswer, 'talk-stop': () => { talkStop(); draw(); toAnswer(); toast('Stopped. Your answer is kept.'); },
+  'talk-skip': () => { const u = openTurn(tkey); if (u) onward(tkey, u.id, u.a, { ready: true }); }, 'talk-hint': () => { thint = openTurn(tkey)?.id || ''; draw(); toAnswer(); },
+  'talk-over': () => { commit(() => S.talks[tkey].turns = []); toast('The answers were cleared. Undo brings them back.'); },
+  'talk-slip': b => talkSlip(b.dataset.t), 'talk-abstract': talkAbstract,
+  'talk-copy': () => { const x = pickTalk(); copy(Learn.chat({ cite: S.refs[x.k] ? refLine(S.refs[x.k]) : x.cite, text: material(x), lang: S.lang }), 'Prompt copied. Paste it into Claude and answer its questions there.'); },
   figure: () => $('#fimg').click(),
   new: () => { commit(() => swap(blank())); toast('New paper. Undo brings the last one back.'); },
   sample: () => { commit(() => swap(clean(SAMPLE))); toast('Sample loaded. Undo brings your paper back.'); },
@@ -992,6 +1095,8 @@ document.addEventListener('input', e => {
   else if (t.dataset.secname) typing(t.id, () => S.sections.find(s => s.id === t.dataset.secname).name = v);
   else if (t.id === 'find') { find = v; const p = t.selectionStart; draw(); const f = $('#find'); f.focus(); f.setSelectionRange(p, p); }
   else if (t.id === 'raw') { cut.raw = v; remember(); } else if (t.id === 'ccite') { cut.cite = v; cut.ref = ''; remember(); } else if (t.id === 'cpage') { cut.page = v; remember(); }
+  else if (t.id === 'tans') typing('tans', () => { const u = openTurn(tkey); if (u) u.a = v; });
+  else if (t.id === 'ttext') typing('ttext', () => { const x = pickTalk(); talkFor(x).text = v; $('#tnote').innerHTML = talkNote(pickTalk()); });
   else if (t.id === 'zq') { clearTimeout(zsearch.t); zsearch.t = setTimeout(() => zsearch(t.value.trim()), 250); }
   else if (t.id === 'impraw') { clearTimeout(impInfo.t); impInfo.t = setTimeout(impInfo, 250); }
   else if (t.id === 'doiraw') { const n = Flow.dois(v).length; $('#doiinfo').textContent = n ? `${plural(n, 'DOI')} found.` : ''; }
@@ -1001,6 +1106,7 @@ document.addEventListener('change', e => {
   const t = e.target, v = t.value;
   if (t.name === 'who') { pickAI = { who: v, model: v === S.ai.who ? S.ai.model : '', region: S.ai.region }; aiBox(); }
   else if (t.id === 'paper-lang') { commit(() => S.lang = v === 'id' ? 'id' : 'en'); refresh(); toast(`Language set to ${LANGS[S.lang]}.`); }
+  else if (t.id === 'tsrc') { talkStop(); tkey = v; thint = ''; draw(); $('#tsrc').focus(); }
   else if (t.id === 'zscope') { zcol = v.startsWith('c:') ? v.slice(2) : ''; zgrp = v.startsWith('g:') ? v.slice(2) : ''; zfound = []; zsearch($('#zq')?.value.trim() || ''); }
   else if (t.id === 'dsec') { const x = card(deskId), dest = S.sections.find(s => s.id === v); if (x && dest && dest !== x.s) { commit(() => { x.s.cards.splice(x.j, 1); dest.cards.push(x.c); }); desk(deskId); } }
   else if (t.dataset.rel) { commit(() => card(t.dataset.rel).c.bridge = v); live(); }

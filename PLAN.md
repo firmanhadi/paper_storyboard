@@ -29,7 +29,7 @@ The rule behind it is the "known, then new" principle: a sentence is easy to fol
 ## Design
 
 - **Look:** the blue board and white cards of your image. Slips look like cut paper with a folded corner. White is a source, red a result, yellow an idea, dark blue an analysis; each is also labelled in words.
-- **Three views, in working order:** Cut, Arrange, Read.
+- **Four views, in working order:** Cut, Understand, Arrange, Read.
 - **The desk:** clicking a card opens one paragraph between the last sentence of the paragraph before and the first sentence of the one after. You always write with both edges in sight.
 - **You stay the author:** the AI only proposes. The original wording of a source is always kept beside your own version.
 
@@ -64,6 +64,16 @@ File, **Sources and PDFs**, or "Add by DOI, get PDFs" above the loose slips.
 - **Collect every open PDF** does this for all sources of the paper, for example after taking a draft apart.
 - **No open copy:** "Publisher page" opens the article in your browser, where your library sign-in works. Paywalls are not bypassed.
 - **Open PDF**, **Show in folder**, and "PDF of this source" on a slip. To highlight a PDF and turn the highlights into slips, drag it into Zotero.
+
+### 1d. Understand a source
+The **Understand** view, or "Understand" beside a source in Sources and PDFs. It uses the Socratic method: you are asked, and you find the answer in the text.
+
+- Six steps for each source: the point, the evidence, the assumptions, the limits, your paper, and "say it again" from memory. At the end your last answer stands beside your first one.
+- The text to talk about is what is on your slips from that source. You can add the abstract or paste more passages.
+- **With an AI**, each question follows from your last answer. It may stay on a step for up to three answers. It is told never to give the answer and to judge only by the text shown. A passage it quotes is shown only if it really stands in that text.
+- **Without an AI**, or with too little text, you get the standard questions and hints, in English or Indonesian. With copy & paste, one prompt starts the whole conversation in the Claude app.
+- Your answers are checked for numbers that are not in the text and for copied wording.
+- An answer can be kept as a slip, in your own words and with its reference. Questions and answers are saved with the paper.
 
 ### 2. Arrange
 - Drag slips onto cards, cards into order, and sections up or down.
@@ -140,6 +150,7 @@ Press the **AI** button at the top. It always shows what the open paper uses, an
 
 - Every new paper, and every project file you open from someone else, starts on this computer. Undo cannot switch a paper to an online service.
 - With an online AI, pasting sends nothing by itself unless you turn that on. Only the text or screenshot needed for the button you press is sent: a slip, or a paragraph with its slips and the paragraph before it.
+- In Understand, pressing Answer sends the text of that source and your answers about it, and nothing else from your paper. With the AI on this computer nothing is sent.
 - Taking a draft apart happens on this computer. Only "Name the paragraphs with AI" sends its text to the AI chosen for the paper, and with an online AI it asks first.
 - All internet code is in one file, `online.js`. The browser page itself can reach nothing. `online.js` reaches two kinds of address:
   - the four AI services (Anthropic, OpenAI, Alibaba Cloud, DeepSeek), only for a paper set to one of them;
@@ -162,6 +173,7 @@ Press the **AI** button at the top. It always shows what the open paper uses, an
 | `node_modules` | Anthropic's own library, needed for Claude. If missing, run `npm install` |
 | `prototype/index.html`, `app.js` | The page: board, desk, cutting, Zotero panel |
 | `prototype/flow.js` | The language checks, and the rules for taking a draft apart |
+| `prototype/learn.js` | Understand: the questions, what the AI is asked, and what is accepted from its reply |
 | `prototype/sample.js` | A sample paper; its city, numbers and references are invented |
 
 Tests: `npm test`
@@ -170,11 +182,12 @@ Tests: `npm test`
 
 - **A model on your computer is weaker and slower than Claude.** Check its wording, and compare every number read from a screenshot with the picture.
 - **The joint check matches words, not meaning.** You can add per-paper word groups (synonyms like "sinking, subsidence, settlement") and ask the AI to check a flagged bridge's meaning, though automatic checks remain word-based.
+- **The AI in Understand can misjudge an answer**, above all a small model on your computer. The text of the source decides, not the AI.
 - **The grammar list is short.** Full correction needs the model.
 - **Zotero:** searches My Library, collections, and group libraries. Markdown export uses one plain author-year style; **Quarto draft (`.qmd`)** (with YAML frontmatter, `[@citekey]` citations, and figure chunk placeholders) and **BibTeX (`.bib`)** exports hand off directly into Quarto for reproducible manuscript assembly and rendering.
 - **Taking a draft apart follows rules, not meaning.** A place name before a year, such as "(Jakarta, 2019)", is taken for a citation and then reported as missing from the reference list. A reference list pasted with broken lines can be split wrongly. Tables, footnotes and text boxes of a Word file are left out. Old `.doc`, PDF and LaTeX files are not read.
 - **Many papers have no open copy.** In a trial with one article each, copies were collected from PLOS, MDPI, arXiv, an Undip e-journal, and university or arXiv copies of an Elsevier and a Nature article. The sites of IEEE, Springer and Taylor & Francis turned the program away. A PDF of 5 MB takes about a minute on a slow line.
-- **A PDF is saved, not read.** To cut from it, copy the passage in your PDF reader and paste it, or highlight it in Zotero.
+- **A PDF is saved, not read.** This also holds for Understand: it knows only the passages on your slips, the abstract, and what you paste. To cut from it, copy the passage in your PDF reader and paste it, or highlight it in Zotero.
 - **Languages:** supports **English** and **Bahasa Indonesia** per paper (word-family stemming, connectors, standalone-pointer checks, academic grammar/KBBI checks, sentence openers, Zotero `dan`/`dkk.` citations, AI prompts, and `lang: id` in Quarto exports).
 
 ## Next steps

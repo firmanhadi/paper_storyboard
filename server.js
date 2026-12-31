@@ -9,7 +9,7 @@ const env = (k, d) => process.env[k] || d;
 const PORT = +env('STORYBOARD_PORT', 4870), OLLAMA = +env('STORYBOARD_OLLAMA_PORT', 11434), LMSTUDIO = +env('STORYBOARD_LMSTUDIO_PORT', 1234), ZOTERO = +env('STORYBOARD_ZOTERO_PORT', 23119);
 const DIR = env('STORYBOARD_DIR', path.join(os.homedir(), 'PaperStoryboard')), APP = path.join(__dirname, 'prototype');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2' };
-const FILES = new Set(['index.html', 'app.js', 'flow.js', 'sample.js', 'fonts/fonts.css', 'fonts/nunito.woff2', 'fonts/serif.woff2']);
+const FILES = new Set(['index.html', 'app.js', 'flow.js', 'learn.js', 'sample.js', 'fonts/fonts.css', 'fonts/nunito.woff2', 'fonts/serif.woff2']);
 const POLICY = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src data: blob:; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
 
 const fail = (status, code) => Object.assign(new Error(code), { status, code });

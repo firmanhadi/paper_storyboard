@@ -15,7 +15,7 @@ const press = act => run(`document.querySelector('dialog[open]') || document.que
 const menu = () => Menu.setApplicationMenu(Menu.buildFromTemplate([
   ...(mac ? [{ role: 'appMenu' }] : []),
   { label: 'File', submenu: [
-    { label: 'New Paper', accelerator: 'CmdOrCtrl+N', click: () => press('new') }, { label: 'My Papers…', accelerator: 'CmdOrCtrl+O', click: () => press('papers') }, { label: 'Take a Draft Apart…', click: () => press('import-draft') }, { label: 'Sources and PDFs…', click: () => press('sources') },
+    { label: 'New Paper', accelerator: 'CmdOrCtrl+N', click: () => press('new') }, { label: 'My Papers…', accelerator: 'CmdOrCtrl+O', click: () => press('papers') }, { label: 'Take a Draft Apart…', click: () => press('import-draft') }, { label: 'Sources and PDFs…', click: () => press('sources') }, { label: 'Understand a Source…', click: () => press('learn') },
     { type: 'separator' }, { label: 'Open Project File…', click: () => press('open-file') }, { label: 'Save Project File…', accelerator: 'CmdOrCtrl+Shift+S', click: () => press('save-file') }, { label: 'Save Text as Markdown…', accelerator: 'CmdOrCtrl+E', click: () => press('save-md') }, { label: 'Save Quarto Draft (.qmd)…', click: () => press('save-qmd') }, { label: 'Save BibTeX (.bib)…', click: () => press('save-bib') },
     { type: 'separator' }, { role: mac ? 'close' : 'quit' }] },
   { role: 'editMenu' },

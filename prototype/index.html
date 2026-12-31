@@ -163,6 +163,12 @@ mark{background:var(--mark);color:inherit;border-radius:4px;padding:0 2px;margin
 .gap{display:flex;align-items:center;gap:8px;width:100%;min-height:24px;font-size:14px;font-weight:600;background:#fff;color:#4d566e;padding:0 12px}
 .gap::before,.gap::after{content:"";flex:1;border-top:2px dashed #c3cde6}.gap:hover{color:#c93d1f}.gap:hover::before,.gap:hover::after{border-color:#c93d1f}
 .gap.on{background:none;color:var(--on);min-height:36px}.gap.on::before,.gap.on::after{border-color:transparent}
+/* understand */
+.talk h3{font-size:18px}.given{display:grid}.given summary{font-weight:600;cursor:pointer}.given blockquote{margin:10px 0;padding-inline-start:12px;border-inline-start:3px solid var(--line);font:16px/1.5 "Source Serif 4",Georgia,serif;overflow-wrap:anywhere}.given blockquote small{color:var(--soft)}.given p{margin:10px 0}.given textarea{min-height:110px;max-height:320px;field-sizing:content}.given .end{margin-top:10px}
+.steps,.turns{list-style:none;margin:0;padding:0}.steps{display:flex;flex-wrap:wrap;gap:6px}.steps li{font-size:14px;font-weight:600;padding:3px 11px;border-radius:99px;border:1px solid var(--line);color:var(--soft)}.steps li.done{background:var(--mark);color:var(--ink)}.steps li[aria-current]{border-color:var(--blue);outline:1px solid var(--blue);color:var(--ink)}
+.turns{display:grid;gap:18px}.turns li{display:grid;gap:7px;justify-items:start;padding-bottom:16px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.turns .q{font-weight:600}.turns .q small{display:block;font-size:14px;color:var(--soft)}.turns .a{font:17px/1.5 "Source Serif 4",Georgia,serif;white-space:pre-wrap}.turns .a.none{color:var(--soft)}.turns .as-link{font-size:14px}.turns .as-link:disabled{color:var(--soft);text-decoration:none;cursor:default}
+.say{background:var(--mark);border-radius:12px;padding:10px 14px;display:grid;gap:6px}.talk q{font-style:italic}.tq{font-size:19px;line-height:1.35;margin:2px 0 6px;overflow-wrap:anywhere}label>b.tq{font-weight:700;font-size:19px}#tnow{display:grid;gap:12px;scroll-margin:80px 0 20px}#tans{min-height:110px;field-sizing:content;font:17px/1.5 "Source Serif 4",Georgia,serif}textarea[readonly]{opacity:.65}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 /* read */
 .read{background:var(--card);border-radius:16px;max-width:860px;margin:0 auto;padding:clamp(22px,5vw,64px);font:18px/1.65 "Source Serif 4",Georgia,serif}
 .read h1{font-size:clamp(28px,4vw,40px);line-height:1.1;font-weight:600;margin-bottom:18px;text-wrap:balance}.read h2{font-size:23px;font-weight:600;margin:30px 0 8px}
@@ -175,19 +181,19 @@ mark{background:var(--mark);color:inherit;border-radius:4px;padding:0 2px;margin
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#14182a;color:#fff;padding:10px 18px;border-radius:12px;z-index:50;max-width:calc(100vw - 32px)}
 @media(max-width:940px){.board,.cutv,.desk{grid-template-columns:minmax(0,1fr)}.board{gap:18px}
 .tray{position:static;max-height:none}.pile{display:flex;overflow-x:auto;align-items:flex-start}.pile .slip{flex:0 0 220px}.tray>input{max-width:320px}}
-@media(max-width:620px){header,main{padding-inline:16px}.knob{right:auto;left:calc(50% - 17px);top:auto;bottom:-30px}.dh,.write,.side,.form{padding-inline:16px}nav{order:3;flex:1 1 100%}nav button{flex:1}}
+@media(max-width:620px){header,main{padding-inline:16px}.knob{right:auto;left:calc(50% - 17px);top:auto;bottom:-30px}.dh,.write,.side,.form{padding-inline:16px}nav{order:3;flex:1 1 100%}nav button{flex:1 1 auto;padding-inline:6px}}
 @media print{header,.bar,.note,.rs,.brk,#toast{display:none}body{background:#fff}.read{box-shadow:none;padding:0}mark{background:none;box-shadow:none}}
 </style>
 </head>
 <body>
 <header>
   <input id="title" aria-label="Paper title" autocomplete="off">
-  <nav aria-label="Views"><button data-act="view" data-v="cut">Cut</button><button data-act="view" data-v="board">Arrange</button><button data-act="view" data-v="read">Read</button></nav>
+  <nav aria-label="Views"><button data-act="view" data-v="cut">Cut</button><button data-act="view" data-v="learn">Understand</button><button data-act="view" data-v="board">Arrange</button><button data-act="view" data-v="read">Read</button></nav>
   <div class="tools"><button id="who" class="btn loc" data-act="ai" hidden>AI: on this computer</button><span id="where">Saved in this browser</span>
     <button class="ico" id="undo" data-act="undo" aria-label="Undo" title="Undo"><svg class="i" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
     <button class="ico" id="redo" data-act="redo" aria-label="Redo" title="Redo"><svg class="i" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
     <details class="menu"><summary class="btn">File</summary><div>
-      <button data-act="new">New paper</button><button data-act="papers" class="loc" hidden>My papers…</button><button data-act="import-draft">Take a draft apart…</button><button data-act="name-points">Name the paragraphs with AI</button><button data-act="sources" class="loc" hidden>Sources and PDFs…</button><button data-act="synonyms">Word groups (synonyms)…</button><button data-act="open-file">Open project file…</button>
+      <button data-act="new">New paper</button><button data-act="papers" class="loc" hidden>My papers…</button><button data-act="import-draft">Take a draft apart…</button><button data-act="name-points">Name the paragraphs with AI</button><button data-act="sources" class="loc" hidden>Sources and PDFs…</button><button data-act="learn">Understand a source…</button><button data-act="synonyms">Word groups (synonyms)…</button><button data-act="open-file">Open project file…</button>
       <button data-act="save-file" class="dl">Save project file</button><button data-act="save-md" class="dl">Save text as Markdown</button><button data-act="save-qmd" class="dl">Save Quarto draft (.qmd)</button><button data-act="save-bib" class="dl">Save BibTeX (.bib)</button>
       <button data-act="copy-md">Copy text</button><button data-act="copy-json">Copy project data</button><button data-act="sample">Load the sample paper</button><button data-act="setup" class="loc" hidden>Set up AI and Zotero…</button></div></details>
     <claude-people></claude-people><claude-comment></claude-comment><claude-share></claude-share>
@@ -200,6 +206,7 @@ mark{background:var(--mark);color:inherit;border-radius:4px;padding:0 2px;margin
 <input type="file" id="fproj" accept=".json,application/json" hidden><input type="file" id="fdraft" accept=".docx,.md,.markdown,.qmd,.txt" hidden><input type="file" id="fimg" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
 <div id="toast" role="status" hidden></div>
 <script src="flow.js"></script>
+<script src="learn.js"></script>
 <script src="sample.js"></script>
 <script src="app.js"></script>
 </body>

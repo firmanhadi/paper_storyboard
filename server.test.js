@@ -17,6 +17,9 @@ test.after(() => { servers.forEach(s => { s.closeAllConnections(); s.close(); })
 test('page is served with a policy that forbids outside contact', async () => {
   const r = await get('/'); assert.equal(r.status, 200); assert.match(r.headers['content-security-policy'], /default-src 'none'.*connect-src 'self'/); assert.doesNotMatch(r.text, /https?:\/\//);
 });
+test('every script the page loads is served', async () => {
+  for (const [, f] of (await get('/')).text.matchAll(/<script src="([^"]+)"/g)) assert.equal((await get('/' + f)).status, 200, f);
+});
 test('other websites and stray paths are refused', async () => {
   assert.equal((await get('/api/status', { headers: { host: 'evil.example' } })).status, 403);
   assert.equal((await get('/api/status', { headers: { 'x-storyboard': '' } })).status, 403);
